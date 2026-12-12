@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "cn-xshg-stock-auction-public-fees-2026-11",
+  "scope": {
+    "market": "CN",
+    "exchange": "XSHG",
+    "assetType": "STOCK",
+    "tradingMethod": "auction"
+  },
+  "coverage": {
+    "start": "2026-11-27",
+    "end": "2026-12-31"
+  },
+  "calculationSettings": "executionModel",
+  "historicalAvailability": "notVerified",
+  "description": "按截至 2026-12-01 已发布的现行费则整理上交所 A 股竞价公共费率。本期覆盖到 2026 年末，后续公告修订时更新适用区间及来源。",
+  "sourceDocuments": [
+    {
+      "id": "handling-2026-112",
+      "title": "上海证券交易所收费管理规则适用指引第1号——收费项目及标准（2026年修订）",
+      "url": "https://www.sse.com.cn/lawandrules/sselawsrules2025/charge/c/c_20261127_10839274.shtml",
+      "publishedDate": "2026-11-27",
+      "kind": "officialPublication"
+    },
+    {
+      "id": "sse-levies",
+      "title": "上海证券交易所代收税费一览表",
+      "url": "https://www.sse.com.cn/services/tradingservice/charge/taxfee/",
+      "publishedDate": null,
+      "kind": "officialPublication"
+    },
+    {
+      "id": "transfer-2022-republication",
+      "title": "中国结算降低股票交易过户费",
+      "url": "https://jrj.sh.gov.cn/SCDT197/20220429/f715759a877b4158812eb6df70ccb49e.html",
+      "publishedDate": "2022-04-29",
+      "kind": "governmentNewsRepublication"
+    },
+    {
+      "id": "stamp-duty-law",
+      "title": "中华人民共和国印花税法及税率表",
+      "url": "https://www.hengqin.gov.cn/lab/flfg/fl/content/post_3517835.html",
+      "publishedDate": "2021-06-10",
+      "kind": "officialPublication"
+    },
+    {
+      "id": "stamp-duty-2023-39",
+      "title": "财政部 税务总局公告2023年第39号",
+      "url": "https://www.mof.gov.cn/jrttts/202308/t20230828_3904235.htm",
+      "publishedDate": "2023-08-27",
+      "kind": "officialPublication"
+    }
+  ],
+  "segments": [
+    {
+      "range": { "start": "2026-11-27", "endExclusive": "2027-01-01" },
+      "charges": [
+        { "code": "handlingFee", "side": "both", "basis": "turnover", "rate": "0.0000341", "currency": "CNY", "sourceDocumentIds": ["handling-2026-112"] },
+        { "code": "regulatoryFee", "side": "both", "basis": "turnover", "rate": "0.00002", "currency": "CNY", "sourceDocumentIds": ["sse-levies"] },
+        { "code": "transferFee", "side": "both", "basis": "turnover", "rate": "0.00001", "currency": "CNY", "sourceDocumentIds": ["transfer-2022-republication"] },
+        { "code": "stampDuty", "side": "sell", "basis": "turnover", "rate": "0.0005", "currency": "CNY", "sourceDocumentIds": ["stamp-duty-law", "stamp-duty-2023-39"] }
+      ]
+    }
+  ]
+}

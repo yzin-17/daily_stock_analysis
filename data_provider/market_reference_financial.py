@@ -10,10 +10,19 @@ PROFILES = {
     'financial-income': ('lrb', {'revenue': 'BIZTOTINCO', 'netProfit': 'NETPROFIT', 'parentProfit': 'PARENETP', 'basicEps': 'BASICEPS'}),
     'financial-cashflow': ('llb', {'operating': 'MANANETR', 'investing': 'INVNETCASHFLOW', 'financing': 'FINNETCFLOW'}),
 }
+SOURCE_ALIASES = {
+    'financial-balance': {'parentEquity': ('PARECOMPSHARRIGHT', '归属于母公司股东的权益')},
+    'financial-income': {
+        'revenue': ('BIZINCO', '营业收入'),
+        'parentProfit': ('NETPARECOMPPROF', '归属于母公司的净利润'),
+    },
+}
 
 
 def project_financial(payload, query):
     report_type, mapping = PROFILES[query.dataset]
+    aliases = SOURCE_ALIASES.get(query.dataset, {})
+    alias_titles = dict(aliases.values())
     require(isinstance(payload, dict) and isinstance(payload.get('result'), dict), '财报封套无效')
     root = payload['result']
     require(root.get('status', {}).get('code') == 0, '来源没有明确财报成功回执')
@@ -30,11 +39,14 @@ def project_financial(payload, query):
         for item in report['data']:
             require(isinstance(item, dict), '财报科目结构不符')
             key = item.get('item_field')
-            if key not in mapping.values():
+            if key not in mapping.values() and (key not in alias_titles or item.get('item_title') != alias_titles[key]):
                 continue
             require(item.get('item_source') == report_type and key not in fields, '来源科目类型或身份不符')
             fields[key] = item.get('item_value')
         values = {key: number(fields.get(field)) for key, field in mapping.items()}
+        for key, (field, _title) in aliases.items():
+            if values[key] is None:
+                values[key] = number(fields.get(field))
         require(any(value is not None for value in values.values()), '财报缺少本切片的核心科目')
         records.append({'period': report_date, 'publishedDate': published,
                         'basis': text(report.get('rType')), **values})

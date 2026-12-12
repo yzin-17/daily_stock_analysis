@@ -40,6 +40,24 @@ def test_zero_negative_and_missing_are_distinct_and_identity_is_correlated():
         correlate(query(symbol='000001.SZ'), value, {'providerId': 'akshare', 'upstreamSource': 'sina'})
 
 
+def test_financial_uses_bank_account_aliases_without_replacing_original_values():
+    raw = financial()
+    report = raw['result']['data']['report_list']['20260930']
+    report['data'] = [
+        {'item_field': 'BIZTOTINCO', 'item_source': 'lrb', 'item_value': '0'},
+        {'item_field': 'BIZINCO', 'item_source': 'lrb', 'item_title': '营业收入', 'item_value': '264852000000'},
+        {'item_field': 'NETPARECOMPPROF', 'item_source': 'lrb', 'item_title': '归属于母公司的净利润', 'item_value': '116476000000'},
+    ]
+    q = query('financial-income', symbol='600036.SH')
+    assert project_financial(raw, q).items[0].values['revenue'] == '0'
+    report['data'].pop(0)
+    values = project_financial(raw, q).items[0].values
+    assert values['revenue'] == '264852000000'
+    assert values['parentProfit'] == '116476000000'
+    report['data'][0]['item_title'] = '其他收入'
+    assert project_financial(raw, q).items[0].values['revenue'] is None
+
+
 @pytest.mark.parametrize('field,value', [('rCurrency', 'USD'), ('publish_date', '20260901'), ('publish_date', None)])
 def test_financial_rejects_unknown_currency_or_disclosure_clock(field, value):
     raw = financial()

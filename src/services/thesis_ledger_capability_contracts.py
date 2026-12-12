@@ -44,6 +44,7 @@ class CapabilityContractError(ValueError):
 class DailyParameters(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
     interactive_chart: bool = False
+    existing_history_only: bool = False
     historical_tradability: bool = False
     allow_price_only: bool = False
     target_timeout_seconds: float = Field(default=4.5, gt=0, le=4.5)

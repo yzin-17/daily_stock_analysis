@@ -50,6 +50,39 @@ def worker_transport(monkeypatch, sdk):
     return calls
 
 
+def test_market_screen_daily_checks_existing_quota_on_worker_connection(store, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from api.thesis_ledger_chart_v3 import router
+    from src.services import thesis_ledger_provider_runtime as providers
+
+    configure(store)
+    sdk, ctx = sdk_for([(0, pd.DataFrame([row()]), None)])
+    calls = worker_transport(monkeypatch, sdk)
+    key = {"kind": "bar", "market": "HK", "assetType": "STOCK", "capability": "DAILY_BAR",
+           "timeframe": "1d", "adjustment": "none"}
+    target = {"providerId": "futu", "upstreamSource": "futu"}
+    apply(store, key, target)
+    runtime = ThesisLedgerProviderRuntime(store)
+    monkeypatch.setattr(providers, "get_thesis_ledger_runtime", lambda: runtime)
+    monkeypatch.setenv("THESIS_LEDGER_DSA_TOKEN", "fixture")
+    app = FastAPI()
+    app.include_router(router)
+    body = {"contractVersion": 1, "purpose": "interactive-chart", "requestId": "daily-budget",
+            "routeKey": key, "routeTarget": {**target, "routeIndex": 0}, "symbol": "00700.HK",
+            "start": "2026-05-18", "end": "2026-05-19", "existingHistoryOnly": True}
+    with TestClient(app) as client:
+        def read():
+            return client.post("/thesis-ledger/market/chart-bars", json=body,
+                               headers={"Authorization": "Bearer fixture"}).json()
+        ctx.get_history_kl_quota.return_value = (0, (0, 5, []))
+        assert read()["error"]["code"] == "quota_unavailable"
+        ctx.request_history_kline.assert_not_called()
+        ctx.get_history_kl_quota.return_value = (0, (1, 0, [{"code": "HK.00700"}]))
+        assert len(read()["bars"]) == 1
+    assert len(calls) == ctx.get_history_kl_quota.call_count == 2
+
+
 def test_eighteen_bindings_have_one_registration_and_keep_existing_revisions():
     from src.services.thesis_ledger_exact_route_inventory import exact_route_inventory
     from src.services.thesis_ledger_native_daily import NATIVE_DAILY_ROUTES

@@ -1,13 +1,21 @@
 """既有 Yahoo 汇率查询适配；不读取组合业务或配置。"""
 
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from math import isfinite
 from typing import Any
+
+
+@dataclass(frozen=True)
+class FxClose:
+    rate_date: date
+    value: float
 
 
 def fetch_fx_rate_from_yfinance(
     *, from_currency: str, to_currency: str, as_of_date: date, sdk: Any = None,
-) -> float | None:
-    """保留请求窗口、未复权日线与最后有效收盘值的现行合同。"""
+) -> FxClose | None:
+    """返回日期上界内最后一根有效未复权日线的日期与收盘值。"""
     if sdk is None:
         try:
             import yfinance as sdk
@@ -20,10 +28,11 @@ def fetch_fx_rate_from_yfinance(
     )
     if history is None or history.empty or "Close" not in history:
         return None
-    close = history["Close"].dropna()
-    if close.empty:
-        return None
-    value = float(close.iloc[-1])
-    if value <= 0:
-        return None
-    return value
+    for stamp, close in history["Close"].dropna().sort_index(ascending=False).items():
+        rate_date = stamp.date() if isinstance(stamp, datetime) else stamp
+        if type(rate_date) is not date or rate_date > as_of_date:
+            continue
+        value = float(close)
+        if isfinite(value) and value > 0:
+            return FxClose(rate_date=rate_date, value=value)
+    return None

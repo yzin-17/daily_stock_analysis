@@ -14,13 +14,14 @@ from src.services.thesis_ledger_news_scope import news_response, news_response_m
 from src.services.thesis_ledger_provider_runtime import ProviderCallError, ThesisLedgerDataRequest
 
 
-def _failure_code(error, query, trace):
+def _failure_code(error, query, trace, target=None):
     code = getattr(error, "code", "configuration_failure")
     if code == "NO_ELIGIBLE_PROVIDER":
         effective = trace.effective or {}
         key, _symbol = news_scope(query)
-        reasons = {target.get("reason") for route in effective.get("routes", []) if route.get("key") == key
-                   for target in route.get("targets", [])}
+        reasons = {candidate.get("reason") for route in effective.get("routes", []) if route.get("key") == key
+                   for candidate in route.get("targets", [])
+                   if target is None or (candidate.get("providerId"), candidate.get("upstreamSource")) == target}
         if "credential_missing" in reasons:
             return "missing_credentials"
         if "dependency_missing" in reasons:
@@ -52,22 +53,25 @@ def _unavailable(query, trace, code):
                          fetched_at=datetime.now(timezone.utc).isoformat())
 
 
-def execute_news_request(runtime, query):
+def execute_news_request(runtime, query, *, target=None):
     trace = NewsTrace(time.monotonic() + query.requestBudgetMs / 1000)
     first = news_time(query.publishedStart).date().isoformat() if query.publishedStart else None
     last = news_time(query.publishedEnd).date().isoformat() if query.publishedEnd else None
     key, symbol = news_scope(query)
     response_type = news_response_model(query)
+    parameters = query.model_dump()
+    if target is not None:
+        parameters["newsRouteTarget"] = target
     request = ThesisLedgerDataRequest(
         query.capability, symbol, instrument_type=key["assetType"],
-        start=first or last, end=last, limit=query.limit, request_id=query.requestId, parameters=query.model_dump(),
+        start=first or last, end=last, limit=query.limit, request_id=query.requestId, parameters=parameters,
     )
     try:
-        operation = build_news_operation(runtime, query, trace, ProviderCallError)
+        operation = build_news_operation(runtime, query, trace, ProviderCallError, target=target)
         execution = runtime._execute_request_with_boundary(request, query.capability, key["assetType"], operation)
         response = response_type.model_validate(execution.value)
     except (ProviderCallError, CurrentDataRouteError) as error:
-        return _unavailable(query, trace, _failure_code(error, query, trace))
+        return _unavailable(query, trace, _failure_code(error, query, trace, target))
     except (DataConfigurationError, ControlContractError):
         return _unavailable(query, trace, "configuration_failure")
     if time.monotonic() >= trace.deadline:

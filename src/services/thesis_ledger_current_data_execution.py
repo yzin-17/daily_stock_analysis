@@ -48,6 +48,10 @@ def execute_current_data_request(
             targets = targets[:1]
         route_key = current_data_route_key(capability, instrument_type, request.symbol)
         verification = VerificationRequest(runtime, route_key, request_id=request.request_id, symbol=request.symbol)
+        if capability in {"NEWS_SEARCH", "NEWS_FEED"} and (target := (request.parameters or {}).get("newsRouteTarget")) is not None:
+            targets = [item for item in targets if item[:2] == target]
+            if not targets:
+                raise CurrentDataRouteError("NO_ELIGIBLE_PROVIDER", "所选新闻来源不在当前有效路由中")
         if capability == "NEWS_FEED" and (request.parameters or {}).get("providerId") is not None:
             targets = [item for item in targets if item[0] == request.parameters["providerId"]]
             if not targets:

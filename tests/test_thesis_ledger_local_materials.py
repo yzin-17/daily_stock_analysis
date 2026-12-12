@@ -90,6 +90,18 @@ def test_cn_stock_main_and_archive_agree_but_differ_in_coverage(monkeypatch, tmp
         local.read(request, context)
 
 
+def test_cn_stock_current_fees_keep_independent_effective_window():
+    value = local.read(query('600036.SH', '2026-12-02', '2026-12-02', market='CN'), ReadContext(object()))
+    assert value.provenance.datasetId == 'cn-xshg-stock-auction-public-fees-2026-11'
+    assert {charge.code: charge.rate for charge in value.segments[0].charges} == {
+        'handlingFee': '0.0000341', 'regulatoryFee': '0.00002',
+        'transferFee': '0.00001', 'stampDuty': '0.0005',
+    }
+    with pytest.raises(CapabilityContractError) as error:
+        local.read(query('600036.SH', '2026-11-26', '2026-11-26', market='CN'), ReadContext(object()))
+    assert error.value.code == 'insufficient_coverage'
+
+
 def test_cash_notices_do_not_gain_admission_through_facade():
     binding = next(item for item in local.SOURCE.bindings if item.key.capability == 'CASH_DISTRIBUTION')
     assert binding.admission_required is True

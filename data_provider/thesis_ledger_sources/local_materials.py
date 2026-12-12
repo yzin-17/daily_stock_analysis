@@ -12,7 +12,7 @@ from data_provider.thesis_ledger_sources.official_states import SOURCE as STATES
 from data_provider.thesis_ledger_sources.official_dividends import SOURCE as DIVIDENDS
 from src.services.thesis_ledger_capability_registry import QueryBinding, EventBinding, SourceDefinition
 from src.services.thesis_ledger_capability_contracts import CapabilityContractError, CatalogReadinessContext
-from src.services.thesis_ledger_local_material_selection import select_material
+from src.services.thesis_ledger_local_material_selection import current_cn_stock_fees, select_material
 
 ORIGINS = (FEES, HK, US, STATES, DIVIDENDS)
 PROVIDER = 'local-materials'
@@ -59,9 +59,13 @@ def catalog_readiness(context):
 
 def read(query, context):
     candidates = origin_candidates(query.routeKey.model_dump())
+    current = current_cn_stock_fees(candidates, query)
     material = None
     try:
-        source, binding = select_material(candidates, query)
+        if current is None:
+            source, binding = select_material(candidates, query)
+        else:
+            source, binding, material = current
     except CapabilityContractError as error:
         if error.code != 'insufficient_coverage' or query.routeKey.capability != 'HISTORICAL_PUBLIC_FEES':
             raise

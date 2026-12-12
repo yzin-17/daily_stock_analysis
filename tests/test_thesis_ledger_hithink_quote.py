@@ -13,6 +13,7 @@ from src.services.thesis_ledger_hithink_quote import (
     HiThinkSnapshotAdapter,
 )
 from src.services import thesis_ledger_hithink_quote_budget as budget_module
+from api.thesis_ledger_market_intraday_snapshot import IntradayRequest, _collect
 
 
 class Response:
@@ -48,6 +49,31 @@ def adapter(http_get):
         clock=lambda: datetime(2026, 9, 28, 10, 0, tzinfo=timezone.utc),
         budget=budget_module.HiThinkQuoteBudget(clock=lambda: 0),
     )
+
+
+def test_market_snapshot_uses_page_offsets_and_full_etf_symbols():
+    calls = []
+
+    def get(url, *, params, **_):
+        calls.append((url, params))
+        if url == HITHINK_STOCK_SNAPSHOT_URL:
+            rows = [item("600519.SH" if params["offset"] == 0 else "000001.SZ")]
+        else:
+            rows = [item("159048.SZ") | {"turnover_ratio_pct": 8.753414}]
+        return Response({"code": 0, "data": {"timestamp": 1796622094000, "total": 2, "item": rows}})
+
+    source = adapter(get)
+    stock = _collect(source, IntradayRequest(assetType="STOCK"))
+    etf = _collect(source, IntradayRequest(assetType="ETF", symbols=["159048.SZ", "562920.SH"]))
+
+    assert calls == [
+        (HITHINK_STOCK_SNAPSHOT_URL, {"offset": 0, "limit": 3000}),
+        (HITHINK_STOCK_SNAPSHOT_URL, {"offset": 1, "limit": 3000}),
+        (HITHINK_ETF_SNAPSHOT_URL, {"thscode": "159048.SZ,562920.SH"}),
+    ]
+    assert len(stock["sourceTimestamps"]) == 2
+    assert etf["items"] == [{"symbol": "159048.SZ", "price": "10.5", "previousClose": "10.7",
+                            "amount": "987654.32", "volume": "12345", "pctChange": "-1.87", "turnoverRatePct": "8.753414"}]
 
 
 def test_stock_snapshot_uses_exact_single_symbol_and_official_units():

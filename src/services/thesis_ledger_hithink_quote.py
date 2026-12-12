@@ -124,21 +124,13 @@ class HiThinkSnapshotAdapter:
         else:
             raise HiThinkQuoteError("unsupported_capability", "HiThink 快照只接入 STOCK/ETF")
 
-        try:
-            with self._budget.request(self._timeout_seconds) as timeout:
-                payload = self._request_payload(url, params, timeout)
-        except HiThinkQuoteBudgetUnavailable:
-            raise HiThinkQuoteError("rate_limited", "HiThink 快照共享请求预算暂不可用") from None
-        data = payload.get("data")
-        if not isinstance(data, Mapping):
-            raise HiThinkQuoteError("invalid_response", "HiThink 快照响应缺少 data")
+        data = self._fetch_snapshot_data(url, params, self._timeout_seconds)
         items = data.get("item")
         if not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], Mapping):
             raise HiThinkQuoteError("invalid_response", "HiThink 单标快照必须恰好返回一条记录")
         item = items[0]
         if item.get("thscode") != symbol:
             raise HiThinkQuoteError("invalid_response", "HiThink 快照标的身份不匹配")
-
 
         price = _number(item.get("last_price"), "last_price", positive=True)
         result = {
@@ -176,7 +168,48 @@ class HiThinkSnapshotAdapter:
             raise HiThinkQuoteError("invalid_response", "HiThink 快照 OHLC 非法")
         return result
 
-    def _request_payload(self, url: str, params: dict[str, str], timeout: float) -> Mapping[str, Any]:
+    def fetch_stock_page(self, offset: int, timeout: float) -> Mapping[str, Any]:
+        return self._fetch_snapshot_data(HITHINK_STOCK_SNAPSHOT_URL, {"limit": 3000, "offset": offset}, timeout)
+
+    def fetch_etf_batch(self, symbols: list[str], timeout: float) -> Mapping[str, Any]:
+        if not 1 <= len(symbols) <= 100 or any(_ETF_SYMBOL.fullmatch(symbol) is None for symbol in symbols):
+            raise HiThinkQuoteError("invalid_request", "HiThink ETF 批量快照须传入至多 100 个完整代码")
+        return self._fetch_snapshot_data(HITHINK_ETF_SNAPSHOT_URL, {"thscode": ",".join(symbols)}, timeout)
+
+    def fetch_limit_pool_page(self, dataset: str, params: dict[str, str | int], timeout: float) -> Mapping[str, Any]:
+        url = f"https://fuyao.aicubes.cn/api/a-share/special-data/{dataset}"
+        return self._fetch_snapshot_data(url, params, timeout)
+
+    def fetch_concept_catalog(self) -> Mapping[str, Any]:
+        url = "https://fuyao.aicubes.cn/api/a-share-index/catalog/ths-index-list"
+        return self._fetch_snapshot_data(url, {"tag": "cn_concept"}, self._timeout_seconds)
+
+    def fetch_concept_members(self, concept_code: str) -> Mapping[str, Any]:
+        url = "https://fuyao.aicubes.cn/api/a-share-index/constituents/ths-stock-list"
+        return self._fetch_snapshot_data(url, {"thscode": concept_code}, self._timeout_seconds)
+
+    def fetch_stock_concepts(self, symbols: list[str]) -> Mapping[str, Any]:
+        if not 1 <= len(symbols) <= 100 or any(_STOCK_SYMBOL.fullmatch(symbol) is None for symbol in symbols):
+            raise HiThinkQuoteError("invalid_request", "HiThink 概念反查须传入至多 100 个完整股票代码")
+        url = "https://fuyao.aicubes.cn/api/a-share-index/constituents/ths-index-list-by-stock"
+        return self._fetch_snapshot_data(url, {"thscode": ",".join(symbols), "type": "cn_concept"}, self._timeout_seconds)
+
+    def fetch_market_anomalies(self, start: str, end: str) -> Mapping[str, Any]:
+        url = "https://fuyao.aicubes.cn/api/news/anomaly/analysis"
+        return self._fetch_snapshot_data(url, {"begin_date": start, "end_date": end}, self._timeout_seconds)
+
+    def _fetch_snapshot_data(self, url: str, params: dict[str, str | int], timeout: float) -> Mapping[str, Any]:
+        try:
+            with self._budget.request(timeout) as remaining:
+                payload = self._request_payload(url, params, remaining)
+        except HiThinkQuoteBudgetUnavailable:
+            raise HiThinkQuoteError("rate_limited", "HiThink 快照共享请求预算暂不可用") from None
+        data = payload.get("data")
+        if not isinstance(data, Mapping):
+            raise HiThinkQuoteError("invalid_response", "HiThink 快照响应缺少 data")
+        return data
+
+    def _request_payload(self, url: str, params: dict[str, str | int], timeout: float) -> Mapping[str, Any]:
         try:
             response = self._http_get(
                 url,

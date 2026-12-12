@@ -21,10 +21,10 @@ def classify_provider_failure(error):
     if isinstance(status, int) and status >= 500:
         return 'upstream_failure'
     text = str(error).lower()
+    if any(part in text for part in ('429', 'rate limit', 'too many request', '频繁', '限频', '频率', '每分钟最多')):
+        return 'rate_limited'
     if any(part in text for part in ('每天最多', '每日额度', 'daily limit', 'quota', '额度不足', '额度用尽', '历史额度')):
         return 'quota_unavailable'
-    if any(part in text for part in ('429', 'rate limit', 'too many request', '请求过于频繁', '频率', '每分钟最多')):
-        return 'rate_limited'
     if any(part in text for part in ('401', 'unauthor', 'invalid api key', 'invalid token', 'token无效', '认证失败')):
         return 'authentication_failed'
     if any(part in text for part in ('403', 'forbidden', 'permission', 'access denied', '权限', '积分不足', 'premium')):

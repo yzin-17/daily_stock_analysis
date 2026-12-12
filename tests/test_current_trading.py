@@ -10,6 +10,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from src.services.thesis_ledger_current_trading import current_trading
+from src.services.thesis_ledger_sse_opening_observation import (
+    opening_instant_valid, read_opening_quote, read_sse_stock_opening,
+)
 from api import thesis_ledger_current_trading as api
 
 NOW = datetime(2026, 11, 23, 2, 0, tzinfo=timezone.utc)
@@ -81,7 +84,7 @@ def test_data_http_respects_master_and_asset_switch(monkeypatch, disabled):
                   'enabled': disabled != 'asset', 'targets': [{
                       'providerId': 'hithink', 'upstreamSource': 'fund-market-snapshot',
                       'routeIndex': 0, 'eligible': True, 'reason': None}]}]}
-    monkeypatch.setattr(api, 'ThesisLedgerControlStore', lambda: SimpleNamespace(effective_policy_v3=lambda: policy))
+    monkeypatch.setattr(api, 'control_store', lambda: SimpleNamespace(effective_policy_v3=lambda: policy))
     calls = []
 
     def read(symbol, asset):
@@ -96,3 +99,67 @@ def test_data_http_respects_master_and_asset_switch(monkeypatch, disabled):
     response = client.get(path, headers={'Authorization': 'Bearer isolated'})
     assert response.status_code == (200 if disabled == 'none' else 503)
     assert len(calls) == (1 if disabled == 'none' else 0)
+
+
+OPEN = datetime(2026, 12, 2, 1, 30, tzinfo=timezone.utc)
+OPENING_NOW = OPEN + timedelta(seconds=15)
+SYMBOL = '600036.SH'
+
+
+def test_opening_clock_uses_local_session_and_excludes_late_requests():
+    assert opening_instant_valid(OPEN, OPENING_NOW)
+    assert not opening_instant_valid(OPEN, OPEN - timedelta(seconds=1))
+    assert not opening_instant_valid(OPEN, OPEN + timedelta(minutes=5))
+    assert not opening_instant_valid(OPEN.replace(minute=31), OPENING_NOW + timedelta(minutes=1))
+
+
+@pytest.mark.parametrize('patch,reason', [
+    ({}, None),
+    ({'f86': int(OPEN.timestamp()) - 60}, 'opening_price_unavailable'),
+    ({'f57': '000036'}, 'opening_price_unavailable'),
+    ({'f51': '-'}, 'price_limit_unknown'),
+])
+def test_exact_quote_requires_source_clock_identity_and_price_limits(patch, reason):
+    def fetch(url, params):
+        assert params['secid'] == '1.600036'
+        data = {'f57': '600036', 'f86': int(OPEN.timestamp()) + 5,
+                'f46': 42.1, 'f51': 46.2, 'f52': 37.8, **patch}
+        return url, json.dumps({'rc': 0, 'data': data}).encode()
+
+    result = read_opening_quote(SYMBOL, OPEN, clock=lambda: OPENING_NOW, fetch=fetch)
+    if reason:
+        assert result == {'status': 'unavailable', 'reason': reason}
+    else:
+        assert (result['price'], result['upperLimit'], result['lowerLimit']) == ('42.1', '46.2', '37.8')
+        assert datetime.fromisoformat(result['marketTime']) == OPEN + timedelta(seconds=5)
+        assert len(result['responseSha256']) == 64
+
+
+def test_resume_after_open_does_not_make_the_stock_tradable_at_open():
+    def fetch(url, params):
+        rows = [{'SECUCODE': SYMBOL, 'SUSPEND_START_TIME': '2026-12-02 09:30:00',
+                 'SUSPEND_END_TIME': '2026-12-02 09:30:10'}]
+        return url, json.dumps({'success': True, 'code': 0,
+            'result': {'count': 1, 'pages': 1, 'data': rows}}).encode()
+
+    def status(symbol, asset_type, effective_at):
+        return current_trading(symbol, asset_type, now=OPENING_NOW, effective_at=effective_at, fetch=fetch)
+
+    def quote(*_):
+        pytest.fail('开盘时已停牌，不能读取复牌后行情代替')
+
+    result = read_sse_stock_opening(SYMBOL, OPEN, [('akshare', 'eastmoney', 1)],
+                                    status_reader=status, quote_reader=quote)
+    assert result['trading']['state'] == 'suspended'
+
+
+def test_opening_quote_requires_a_selected_exact_target():
+    def status(*_, **_keywords):
+        return {'state': 'normal'}
+
+    def quote(*_):
+        pytest.fail('未选择的来源不能被调用')
+
+    result = read_sse_stock_opening(SYMBOL, OPEN, [('hithink', 'a-share-prices-snapshot', 0)],
+                                    status_reader=status, quote_reader=quote)
+    assert result['quote']['reason'] == 'opening_price_source_not_selected'

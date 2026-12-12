@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from contextlib import nullcontext
 from typing import Any, Callable, Mapping
 from datetime import datetime, timezone
 from src.services.thesis_ledger_exact_route_inventory import exact_route_inventory
@@ -142,19 +143,23 @@ def build_market_route_catalog_v3(provider_registry: Any, is_current: Callable[.
 
 def build_runtime_route_catalog(runtime, *, event_admissions=False):
     from src.services.thesis_ledger_account_access import account_access_for
-    catalog = build_market_route_catalog_v3(
-        runtime.store.provider_registry(), runtime._catalog_market_v3_admission_is_current,
-        current_admission=runtime._current_market_v3_admission, event_admissions=event_admissions,
-        account_access=lambda key, target: account_access_for(runtime, key, target))
-    if callable(getattr(runtime.store, '_connect', None)):
-        from src.services.thesis_ledger_capability_verification import VerificationCatalog
-        verification = VerificationCatalog(runtime.store)
-        for entry in catalog.get('catalog', catalog)['entries']:
-            entry['verification'] = verification.read(entry['key'], entry['target'])
-            verified = entry['verification']
-            access = entry.get('accountAccess')
-            if (verified['state'] == 'verified' and access is not None
-                    and access.get('state') == 'unknown'):
-                entry['accountAccess'] = {'state': 'allowed', 'attempted': True, 'persisted': True,
-                                         'configVersion': verified['configVersion'], 'checkedAt': verified['verifiedAt']}
+    store = runtime.store
+    scope = getattr(type(store), "route_catalog_scope", None)
+    with scope(store) if scope is not None else nullcontext():
+        catalog = build_market_route_catalog_v3(
+            store.provider_registry(), runtime._catalog_market_v3_admission_is_current,
+            current_admission=runtime._current_market_v3_admission, event_admissions=event_admissions,
+            account_access=lambda key, target: account_access_for(runtime, key, target))
+        if callable(getattr(store, '_connect', None)):
+            from src.services.thesis_ledger_capability_verification import VerificationCatalog
+            verification = (store.verification_catalog() if callable(getattr(type(store), "verification_catalog", None))
+                            else VerificationCatalog(store))
+            for entry in catalog.get('catalog', catalog)['entries']:
+                entry['verification'] = verification.read(entry['key'], entry['target'])
+                verified = entry['verification']
+                access = entry.get('accountAccess')
+                if (verified['state'] == 'verified' and access is not None
+                        and access.get('state') == 'unknown'):
+                    entry['accountAccess'] = {'state': 'allowed', 'attempted': True, 'persisted': True,
+                                             'configVersion': verified['configVersion'], 'checkedAt': verified['verifiedAt']}
     return catalog

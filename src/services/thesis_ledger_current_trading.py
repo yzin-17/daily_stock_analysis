@@ -81,8 +81,9 @@ def _etf(symbol, day, fetch):
     return rows, [vars(p) for p in pages]
 
 
-def current_trading(symbol, asset_type, *, now=None, fetch=_fetch, sz_etf_reader=None):
+def current_trading(symbol, asset_type, *, now=None, effective_at=None, fetch=_fetch, sz_etf_reader=None):
     now = now or datetime.now(timezone.utc)
+    effective_at = effective_at or now
     day = now.astimezone(_CN).date().isoformat()
     result = {'symbol': symbol, 'assetType': asset_type, 'day': day,
               'observedAt': now.isoformat(), 'state': 'unknown', 'evidence': {}}
@@ -113,11 +114,11 @@ def current_trading(symbol, asset_type, *, now=None, fetch=_fetch, sz_etf_reader
                 end = datetime.fromisoformat(row['SUSPEND_END_TIME']).replace(tzinfo=_CN) if row.get('SUSPEND_END_TIME') else None
                 if begin.date().isoformat() > day or end and end < begin:
                     raise ValueError('停牌区间无效')
-                suspended |= begin <= now and (end is None or now < end)
+                suspended |= begin <= effective_at and (end is None or effective_at < end)
             else:
                 interval = halt_interval(row, day)
                 if interval:
-                    suspended |= datetime.fromisoformat(interval['startedAt']) <= now < datetime.fromisoformat(interval['endedAt'])
+                    suspended |= datetime.fromisoformat(interval['startedAt']) <= effective_at < datetime.fromisoformat(interval['endedAt'])
         result.update(state='suspended' if suspended else 'normal', observedAt=observed.isoformat(),
                       evidence={'provider': 'eastmoney' if asset_type == 'STOCK' else 'sse',
                                 'pages': pages, 'complete': True})

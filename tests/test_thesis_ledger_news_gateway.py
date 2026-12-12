@@ -181,6 +181,18 @@ def test_absent_policy_has_zero_attempts_and_does_not_create_default_news_route(
     assert state["calls"] == []
 
 
+def test_internal_exact_news_source_does_not_fall_back(environment):
+    _, _, runtime, state = environment
+    query = NewsRequest.model_validate(payload())
+    denied = execute_news_request(runtime, query, target=("hithink", "hithink-news-stock-timeline"))
+    assert denied.status == "unavailable" and denied.upstreamAttempts == 0
+    assert {error.code for error in denied.errors} == {"not_admitted"}
+    assert state["calls"] == []
+    accepted = execute_news_request(runtime, query, target=("searxng", TARGET["upstreamSource"]))
+    assert accepted.status == "available" and accepted.route.providerId == "searxng"
+    assert len(state["calls"]) == 1
+
+
 def test_environment_credential_loss_stays_distinct_from_explicit_disable(environment, monkeypatch):
     client, store, _, state = environment
     instance = json.loads(store.provider_credential_snapshot("searxng").values["baseUrls"])[0]

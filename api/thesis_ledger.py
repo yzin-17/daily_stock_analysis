@@ -25,6 +25,7 @@ from api.thesis_ledger_source_basis import native_field_units, native_source_bas
 from api.thesis_ledger_source_identity import upstream_source as _upstream_source
 
 from src.services.thesis_ledger_daily_tradability import DAILY_TRADABILITY_CONTRACT
+from src.data.storage_backend import control_store
 from src.services.thesis_ledger_control import (
     CONSUMER_NAMESPACE,
     CONTROL_CONTRACT,
@@ -66,13 +67,41 @@ router_v3 = APIRouter(
 
 from api.thesis_ledger_reference_data import build_reference_data_router
 router_v3.include_router(build_reference_data_router())
+from api.thesis_ledger_research_prices import router as research_prices_router
+router_v3.include_router(research_prices_router)
+from api.thesis_ledger_market_close_snapshot import router as market_close_snapshot_router
+router_v3.include_router(market_close_snapshot_router)
+from api.thesis_ledger_derivative_contract_reference import router as derivative_contract_reference_router
+router_v3.include_router(derivative_contract_reference_router)
+from api.thesis_ledger_market_cn_industry_snapshot import router as market_cn_industry_snapshot_router
+router_v3.include_router(market_cn_industry_snapshot_router)
+from api.thesis_ledger_market_hk_close_snapshot import router as market_hk_close_snapshot_router
+router_v3.include_router(market_hk_close_snapshot_router)
+from api.thesis_ledger_market_us_close_snapshot import router as market_us_close_snapshot_router
+router_v3.include_router(market_us_close_snapshot_router)
+from api.thesis_ledger_market_intraday_snapshot import router as market_intraday_snapshot_router
+router_v3.include_router(market_intraday_snapshot_router)
+from api.thesis_ledger_market_cn_overview import router as market_cn_overview_router
+router_v3.include_router(market_cn_overview_router)
+from api.thesis_ledger_market_offshore_financials import router as market_offshore_financials_router
+router_v3.include_router(market_offshore_financials_router)
+from api.thesis_ledger_market_factor_series import router as market_factor_series_router
+router_v3.include_router(market_factor_series_router)
+from api.thesis_ledger_market_concept_events import router as market_concept_events_router
+router_v3.include_router(market_concept_events_router)
+from api.thesis_ledger_market_concept_memberships import router as market_concept_memberships_router
+router_v3.include_router(market_concept_memberships_router)
+from api.thesis_ledger_market_industry_bulletins import router as market_industry_bulletins_router
+router_v3.include_router(market_industry_bulletins_router)
+from api.thesis_ledger_market_discussion_sample import router as market_discussion_sample_router
+router_v3.include_router(market_discussion_sample_router)
 
 from src.services.thesis_ledger_market_errors_v3 import market_runtime_error
 from api.thesis_ledger_market_errors import market_data_error_v3 as _market_data_v3_error
 
 
 def _control_store() -> ThesisLedgerControlStore:
-    return ThesisLedgerControlStore()
+    return control_store()
 
 
 def _control_http_error(error: ControlContractError) -> None:
@@ -1119,6 +1148,7 @@ def fx_rates(
     base_currency: str = Query("CNY", alias="baseCurrency"),
     currencies: str = Query("", description="Comma-separated source currencies"),
     as_of: Optional[str] = Query(default=None, alias="asOf"),
+    source: Literal["ecb"] | None = Query(default=None),
 ) -> dict[str, Any]:
     base = _normalize_fx_currency(base_currency, "baseCurrency")
     requested = sorted(
@@ -1131,6 +1161,15 @@ def fx_rates(
     if base not in requested:
         requested.insert(0, base)
     date_value = _parse_fx_as_of(as_of)
+    if source == "ecb":
+        if as_of is None or base != "CNY" or set(requested) != {"CNY", "HKD", "USD"}:
+            raise HTTPException(status_code=422, detail="欧洲央行后台汇率需指定资料日及三币种")
+        from src.services.ecb_fx_rate_service import background_ecb_fx_rates
+        from src.services.thesis_ledger_capability_contracts import CapabilityContractError
+        try:
+            return background_ecb_fx_rates(date_value)
+        except (CapabilityContractError, ValueError) as error:
+            raise HTTPException(status_code=503, detail="欧洲央行同日汇率不可用") from error
     return (
         _fixture_fx_rates(base, requested, date_value)
         if _fixture_mode()

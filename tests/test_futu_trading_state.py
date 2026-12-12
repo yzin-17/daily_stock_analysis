@@ -127,7 +127,7 @@ def test_full_data_http_uses_sdk_projection_and_keeps_policy(monkeypatch, change
     elif change == 'removed':
         after = None
     s.effective_policy_v3 = Mock(side_effect=[policy, after])
-    monkeypatch.setattr(api, 'ThesisLedgerControlStore', lambda: s)
+    monkeypatch.setattr(api, 'control_store', lambda: s)
     sdk, context = sdk_for()
 
     def read(symbol):
@@ -161,7 +161,7 @@ def test_current_dispatch_reads_sz_etf_instead_of_unconditional_unknown():
 @pytest.mark.parametrize('symbol,asset', [('000001.SZ', 'ETF'), ('159915.SZ', 'STOCK')])
 def test_asset_mismatch_rejected_before_source_or_control_read(monkeypatch, symbol, asset):
     monkeypatch.setenv('THESIS_LEDGER_DSA_TOKEN', 'isolated')
-    monkeypatch.setattr(api, 'ThesisLedgerControlStore', lambda: pytest.fail('不应读取控制或启动来源'))
+    monkeypatch.setattr(api, 'control_store', lambda: pytest.fail('不应读取控制或启动来源'))
     app = FastAPI()
     app.include_router(api.router)
     path = '/thesis-ledger/market/trading-observation'

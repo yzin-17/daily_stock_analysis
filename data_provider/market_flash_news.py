@@ -52,12 +52,16 @@ def flash_request(provider, max_results):
     if provider not in FIELDS or type(max_results) is not int or not 1 <= max_results <= FlashNewsSettings(provider).result_limit:
         raise FlashNewsError("configuration_failure")
     if provider == "cls":
-        params = {"appName": "CailianpressWeb", "os": "web", "sv": "7.7.5", "last_time": "",
-                  "refresh_type": "1", "rn": str(max_results)}
-        query = "&".join(f"{key}={params[key]}" for key in sorted(params))
-        sign = md5(sha1(query.encode()).hexdigest().encode()).hexdigest()
-        return CLS_URL + "?" + query + "&sign=" + sign, {}, "https://www.cls.cn/"
+        return cls_roll_url(max_results), {}, "https://www.cls.cn/"
     return WSCN_URL, {"channel": "a-stock-channel", "limit": max_results}, "https://wallstreetcn.com/"
+
+
+def cls_roll_url(limit, last_time=""):
+    params = {"appName": "CailianpressWeb", "os": "web", "sv": "7.7.5", "last_time": last_time,
+              "refresh_type": "1", "rn": str(limit)}
+    query = "&".join(f"{key}={params[key]}" for key in sorted(params))
+    sign = md5(sha1(query.encode()).hexdigest().encode()).hexdigest()
+    return CLS_URL + "?" + query + "&sign=" + sign
 
 
 def _record(row, provider):

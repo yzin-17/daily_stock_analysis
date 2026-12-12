@@ -1,7 +1,7 @@
 """汇率原表兼容、精确缓存边界和无原生业务导入的正式 HTTP。"""
 
 from contextlib import closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import os
 from pathlib import Path
 import sqlite3
@@ -13,13 +13,37 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 
-from data_provider.fx_rates import fetch_fx_rate_from_yfinance
+from data_provider.fx_rates import FxClose, fetch_fx_rate_from_yfinance
 from src.data.fx_rate_repository import FxRateRepository
 from src.data_config import DataServiceConfig
 from src.services.fx_rate_service import build_fx_rates
+from src.services.ecb_fx_rate_service import background_ecb_fx_rates
 
 DAY = date(2026, 10, 16)
 LEGACY_SQL = (Path(__file__).parent / "fixtures/fx_cache_legacy_v1.sql").read_text()
+
+
+def test_ecb_background_rates_use_one_reference_day_and_preserve_raw_evidence(monkeypatch):
+    csv_header = 'FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n'
+    sample = csv_header + (
+        'D,USD,EUR,SP00,A,2026-12-11,1.082\n'
+        'D,CNY,EUR,SP00,A,2026-12-11,7.2284\n'
+        'D,HKD,EUR,SP00,A,2026-12-11,8.4751\n'
+    )
+    read = Mock(return_value=sample.encode())
+    monkeypatch.setattr('data_provider.market_reference_public_common.PublicRead.read', read)
+    result = background_ecb_fx_rates(date(2026, 12, 13))
+    assert result['asOf'] == '2026-12-13'
+    assert result['sourceEvidence']['eurRates'] == {'USD': '1.082', 'CNY': '7.2284', 'HKD': '8.4751'}
+    rates = {row['fromCurrency']: row for row in result['rates']}
+    assert rates['USD']['rate'] == pytest.approx(6.680591497227357)
+    assert rates['HKD']['rate'] == pytest.approx(0.852898490873264)
+    assert all(row['rateDate'] == '2026-12-11' and row['fetchedAt'] == result['fetchedAt']
+               and row['ageDays'] == 2 for row in rates.values())
+    read.assert_called_once()
+    read.return_value = (sample + 'D,USD,EUR,SP00,A,2026-12-12,1.100\n').encode()
+    with pytest.raises(ValueError, match='同日参考值'):
+        background_ecb_fx_rates(date(2026, 12, 13))
 
 
 def legacy_database(path):
@@ -82,7 +106,6 @@ def test_new_database_only_initializes_fx_table_with_compatible_schema(tmp_path)
 @pytest.mark.parametrize("age,expected", [(0, True), (7, True), (8, False)])
 @pytest.mark.parametrize("inverse", [False, True])
 def test_cache_date_age_inverse_and_failed_refresh_boundaries(tmp_path, age, inverse, expected):
-    from datetime import timedelta
     with closing(FxRateRepository(str(tmp_path / "rates.db"), config=DataServiceConfig())) as repo:
         source, target = ("CNY", "USD") if inverse else ("USD", "CNY")
         repo.save_fx_rate(from_currency=source, to_currency=target, rate_date=DAY - timedelta(days=age),
@@ -103,12 +126,28 @@ def test_cache_date_age_inverse_and_failed_refresh_boundaries(tmp_path, age, inv
 
 def test_cold_fetch_saves_then_hot_cache_does_not_query_again(tmp_path):
     with closing(FxRateRepository(str(tmp_path / "rates.db"), config=DataServiceConfig())) as repo:
-        fetch = Mock(return_value=7.25)
+        fetch = Mock(return_value=FxClose(rate_date=DAY, value=7.25))
         cold = build_fx_rates("CNY", ["USD"], DAY, repo=repo, fetch=fetch)["rates"][0]
         hot = build_fx_rates("CNY", ["USD"], DAY, repo=repo, fetch=fetch)["rates"][0]
         assert cold["rate"] == hot["rate"] == 7.25
         assert cold["provider"] == hot["provider"] == "yfinance"
-        assert "fetchedAt" in cold and "fetchedAt" not in hot
+        assert cold["fetchedAt"] == hot["fetchedAt"]
+        fetch.assert_called_once()
+
+
+@pytest.mark.parametrize("currency", ["USD", "HKD"])
+def test_previous_fx_close_keeps_its_source_date_in_response_and_cache(tmp_path, currency):
+    previous = DAY - timedelta(days=1)
+    with closing(FxRateRepository(str(tmp_path / "rates.db"), config=DataServiceConfig())) as repo:
+        fetch = Mock(return_value=FxClose(rate_date=previous, value=7.25))
+        cold = build_fx_rates("CNY", [currency], DAY, repo=repo, fetch=fetch)["rates"][0]
+        hot = build_fx_rates("CNY", [currency], DAY, repo=repo, fetch=fetch)["rates"][0]
+        cached = repo.get_latest_fx_rate(from_currency=currency, to_currency="CNY", as_of=DAY)
+        assert cached is not None and cached.rate_date == previous
+        for row in (cold, hot):
+            assert row["rate"] == 7.25 and row["rateDate"] == previous.isoformat()
+            assert row["available"] and row["stale"] and row["ageDays"] == 1
+        assert cold["fetchedAt"] == hot["fetchedAt"]
         fetch.assert_called_once()
 
 
@@ -122,11 +161,14 @@ def test_missing_source_does_not_invent_rate(tmp_path, failure):
 
 
 def test_yahoo_adapter_preserves_symbol_window_and_last_valid_close():
-    history = Mock(return_value=pd.DataFrame({"Close": [7.2, 7.25, None]}))
+    history = Mock(return_value=pd.DataFrame(
+        {"Close": [7.2, 7.25, None, 99.0]},
+        index=pd.to_datetime(["2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17"], utc=True),
+    ))
     ticker = Mock(return_value=SimpleNamespace(history=history))
     assert fetch_fx_rate_from_yfinance(
         from_currency="USD", to_currency="CNY", as_of_date=DAY, sdk=SimpleNamespace(Ticker=ticker),
-    ) == 7.25
+    ) == FxClose(rate_date=date(2026, 10, 15), value=7.25)
     ticker.assert_called_once_with("USDCNY=X")
     history.assert_called_once_with(start="2026-10-09", end="2026-10-17", interval="1d", auto_adjust=False)
 

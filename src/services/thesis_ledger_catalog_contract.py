@@ -119,7 +119,7 @@ def catalog_ack(self, payload: dict[str, Any]) -> dict[str, Any]:
     require_catalog_request(payload, ack=True)
     with self._schema_lock, self._connect() as connection:
         try:
-            connection.execute("BEGIN IMMEDIATE")
+            self._begin_catalog_write(connection)
             snapshot = current_catalog_row(self._ensure_catalog(connection))
             if payload["generation"] != snapshot["generation"] or payload["checksum"] != snapshot["checksum"]:
                 raise ControlContractError("CATALOG_CHECKSUM_MISMATCH", "Catalog generation 或 checksum 不匹配", status_code=409)

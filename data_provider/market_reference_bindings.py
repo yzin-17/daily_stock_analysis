@@ -1,8 +1,5 @@
 """市场资料的适配器所有权、精确绑定及对应能力登记。"""
 
-import json
-from pathlib import Path
-import sqlite3
 from src.services.thesis_ledger_capability_contracts import CapabilityContractError
 from src.services.thesis_ledger_capability_registry import ExactKey, QueryBinding
 from src.services.thesis_ledger_reference_contract_v1 import CONTRACTS
@@ -44,9 +41,9 @@ def guarded(reader):
         try:
             if context.database_path and context.database_path != ':memory:':
                 provider = READERS[query.dataset][0]
-                with sqlite3.connect(Path(context.database_path).resolve().as_uri() + '?mode=ro', uri=True) as connection:
-                    row = connection.execute('SELECT settings_json FROM thesis_ledger_provider_config WHERE provider_id=?', (provider,)).fetchone()
-                settings = json.loads(row[0]) if row else {}
+                from src.services.thesis_ledger_account_access_store import configured_settings
+                from src.services.thesis_ledger_probe_store import ReadOnlyProbeStore
+                settings = configured_settings(ReadOnlyProbeStore(context.database_path), provider)
                 if any(key.lower() in {'headers', 'baseurl', 'base_url', 'proxy', 'timeout', 'timeoutms'} for key in settings):
                     raise CapabilityContractError('configuration_failure', '当前资料适配尚不支持保存的自定义传输设置，未忽略配置发起请求')
             return reader(query, context)

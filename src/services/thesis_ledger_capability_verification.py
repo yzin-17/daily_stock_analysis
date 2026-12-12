@@ -6,6 +6,7 @@ from hashlib import sha256
 from functools import partial
 import hmac
 import json
+import sqlite3
 from secrets import token_bytes
 
 TABLE = 'thesis_ledger_capability_verification'
@@ -72,9 +73,10 @@ def _context_id(attempt, private_key):
 
 
 def _ensure_table(connection):
-    connection.execute(f'CREATE TABLE IF NOT EXISTS {TABLE} '
-                       '(route_id TEXT PRIMARY KEY, context_id BLOB NOT NULL, evidence_json TEXT NOT NULL)')
-    connection.execute(f'INSERT OR IGNORE INTO {TABLE} VALUES (?, ?, ?)',
+    if isinstance(connection, sqlite3.Connection):
+        connection.execute(f'CREATE TABLE IF NOT EXISTS {TABLE} '
+                           '(route_id TEXT PRIMARY KEY, context_id BLOB NOT NULL, evidence_json TEXT NOT NULL)')
+    connection.execute(f'INSERT INTO {TABLE} VALUES (?, ?, ?) ON CONFLICT(route_id) DO NOTHING',
                        ('@identity-key', token_bytes(32), '{}'))
 
 
@@ -93,17 +95,17 @@ def publish_verified(store, attempt, *, evidence, real_read=True):
     if attempt is None or not real_read:
         return False
     with store._schema_lock, store._connect() as connection:
-        connection.execute('BEGIN IMMEDIATE')
+        store._begin_provider_write(connection)
         if not _current(store, attempt):
             return False
         _ensure_table(connection)
         private_key = bytes(connection.execute(
             f'SELECT context_id FROM {TABLE} WHERE route_id=?', ('@identity-key',),
-        ).fetchone()[0])
+        ).fetchone()["context_id"])
         identity = _context_id(attempt, private_key)
         old = connection.execute(f'SELECT context_id FROM {TABLE} WHERE route_id=?',
                                  (attempt.route_id,)).fetchone()
-        if old and hmac.compare_digest(bytes(old[0]), identity):
+        if old and hmac.compare_digest(bytes(old["context_id"]), identity):
             return True
         record = {
             'state': 'verified', 'verifiedAt': datetime.now(timezone.utc).isoformat(),
@@ -120,15 +122,18 @@ def publish_verified(store, attempt, *, evidence, real_read=True):
 class VerificationCatalog:
     """一次批量读取验证表；各来源的配置快照在同次目录投影中复用。"""
 
-    def __init__(self, store):
+    def __init__(self, store, *, records=None):
         self.store, self.snapshots, self.records, self.private_key = store, {}, {}, None
-        with store._connect() as connection:
-            if _exists(connection):
-                for row in connection.execute(f'SELECT route_id, context_id, evidence_json FROM {TABLE}'):
-                    if row[0] == '@identity-key':
-                        self.private_key = bytes(row[1])
-                    else:
-                        self.records[row[0]] = (bytes(row[1]), row[2])
+        if records is None:
+            with store._connect() as connection:
+                records = connection.execute(
+                    f'SELECT route_id, context_id, evidence_json FROM {TABLE}'
+                ).fetchall() if _exists(connection) else ()
+        for route, context, evidence in records:
+            if route == '@identity-key':
+                self.private_key = bytes(context)
+            else:
+                self.records[route] = (bytes(context), evidence)
 
     def read(self, key, target):
         unknown = {'state': 'unverified'}

@@ -1,6 +1,29 @@
 """按原资料范围选择完整集合，拒绝重叠冲突，不累加费用。"""
 
+import json
+
 from src.services.thesis_ledger_capability_contracts import CapabilityContractError
+
+
+def current_cn_stock_fees(candidates, query):
+    """现行上交所竞价规则保留单独的有效区间和原公告引用。"""
+    from src.services.thesis_ledger_public_fees import CAPABILITY, DATA_PATH, PROVIDER_ID, UPSTREAM_SOURCE
+    if (query.routeKey.capability != CAPABILITY or query.routeKey.market != 'CN'
+            or query.routeKey.assetType != 'STOCK' or not query.symbol.endswith('.SH')):
+        return None
+    origin = next(((source, binding) for source, binding in candidates
+                   if (source.provider_id, binding.upstream_source) == (PROVIDER_ID, UPSTREAM_SOURCE)), None)
+    if origin is None:
+        return None
+    path = DATA_PATH.with_name('cn-stock-auction-2026-11.json')
+    try:
+        material = json.loads(path.read_bytes())
+        coverage = material['coverage']
+        if coverage['start'] <= query.range.start <= query.range.end <= coverage['end']:
+            return (*origin, material)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise CapabilityContractError('invalid_response', '现行上交所收费资料无法读取') from error
+    return None
 
 
 def material_path(source, binding):
@@ -84,7 +107,6 @@ def _cn_stock_fee_primary(matches):
 
 
 def select_material(candidates, query):
-    import json
     matches = []
     in_scope = False
     for source, binding in candidates:
