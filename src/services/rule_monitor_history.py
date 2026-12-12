@@ -10,8 +10,7 @@ class RuleMonitorHistory:
             raise ValueError("历史分页范围无效")
         condition = "WHERE status IN ('partial','failed','interrupted')" if issues_only else ""
         with self.store.connection() as db:
-            db.execute("BEGIN")
-            total = db.execute(f"SELECT COUNT(*) FROM runs {condition}").fetchone()[0]
+            total = db.execute(f"SELECT COUNT(*) AS total FROM runs {condition}").fetchone()["total"]
             rows = db.execute(
                 f"SELECT runs.*,run_metadata.trigger FROM runs LEFT JOIN run_metadata ON runs.id=job_id "
                 f"{condition} ORDER BY created DESC,id DESC LIMIT ? OFFSET ?", (limit, offset),

@@ -6,13 +6,6 @@ import json
 class RuleCoverageStore:
     def __init__(self, monitor_store):
         self.store = monitor_store
-        with self.store.connection(True) as db:
-            db.execute(
-                'CREATE TABLE IF NOT EXISTS rule_material_coverage_v1 ('
-                'identity TEXT NOT NULL,pack_hash TEXT NOT NULL,material TEXT,outcome TEXT NOT NULL,'
-                'checked REAL NOT NULL,next_check REAL NOT NULL,evidence TEXT NOT NULL,'
-                'PRIMARY KEY(identity,pack_hash))'
-            )
 
     def read(self, identity, digest):
         with self.store.connection() as db:

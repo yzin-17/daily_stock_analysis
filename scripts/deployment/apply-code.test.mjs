@@ -8,7 +8,12 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 const scripts = dirname(fileURLToPath(import.meta.url));
-const paths = ['server.py', 'scripts/admit_nav_research.py', 'api', 'data_provider', 'src', 'scripts/data-runtime-contract.json'];
+const paths = ['server.py', 'scripts/admit_nav_research.py',
+  'scripts/local-runtime/storage-cutover.py',
+  'scripts/local-runtime/freeze-dsa-sqlite.py',
+  'scripts/local-runtime/sqlite_cutover_delta.py',
+  'scripts/local-runtime/migrate-provider-postgres.py',
+  'scripts/local-runtime/dsa-state-retention.py', 'api', 'data_provider', 'src', 'scripts/data-runtime-contract.json'];
 
 function digestTree(root) {
   const result = {};

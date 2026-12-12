@@ -41,7 +41,8 @@ class RuleMonitorObservations:
                         "ON CONFLICT(kind,identity,digest) DO UPDATE SET format=excluded.format,body=excluded.body,"
                         "reason=excluded.reason,captured=excluded.captured "
                         "WHERE version_snapshots.body IS NULL AND excluded.body IS NOT NULL",
-                        (kind, identity, digest, snapshot["format"], snapshot["text"], snapshot["reason"], now))
+                        (kind, identity, digest, snapshot["format"], self.store.encode_snapshot_body(snapshot["text"]),
+                         snapshot["reason"], now))
             db.execute("INSERT INTO latest VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(kind,identity) DO UPDATE SET "
                 "name=excluded.name,digest=excluded.digest,raw_digest=excluded.raw_digest,dataset=excluded.dataset,"
                 "checked=excluded.checked,succeeded=excluded.succeeded,changed=excluded.changed,status=excluded.status,error=excluded.error",

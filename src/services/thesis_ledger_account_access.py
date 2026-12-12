@@ -63,7 +63,10 @@ def account_access_for(runtime, key, target):
     identity = _identity(snapshot)
     from src.services.thesis_ledger_account_access_store import configured_level, load_record
     try:
-        stored = load_record(runtime.store, snapshot, configured_level(runtime.store, source.provider_id))
+        if callable(getattr(type(runtime.store), "account_report", None)):
+            stored = runtime.store.account_report(source.provider_id, expected_snapshot=snapshot)
+        else:
+            stored = load_record(runtime.store, snapshot, configured_level(runtime.store, source.provider_id))
     except (ControlContractError, ValueError):
         return {"state": "unknown", "attempted": False, "errorCode": "account_level_invalid"}
     if stored:

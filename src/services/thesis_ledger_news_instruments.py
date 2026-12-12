@@ -21,6 +21,13 @@ class PublicNewsInstrument:
 
 
 def _catalog_rows(database_path):
+    from src.data.storage_backend import postgres_active
+    if postgres_active(database_path):
+        from src.data.minute_postgres import connect
+        from src.services.thesis_ledger_catalog_contract import current_catalog_row
+        with connect() as db:
+            row = db.execute("SELECT * FROM thesis_ledger_catalog_generation ORDER BY generation DESC LIMIT 1").fetchone()
+        return current_catalog_row(row)["items"] if row else []
     path = Path(database_path).resolve()
     if not path.is_file():
         return []

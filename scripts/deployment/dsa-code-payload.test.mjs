@@ -52,7 +52,12 @@ test('载荷只复制明确代码及资产，保留受控数据字节，不构�
   writeFileSync(join(source, 'src/__pycache__/cached.pyc'), '缓存');
   const target = join(root, 'payload');
   const paths = buildDataPayload(source, target);
-  assert.deepEqual(new Set(paths), new Set(['server.py', 'scripts/admit_nav_research.py', 'api',
+  assert.deepEqual(new Set(paths), new Set(['server.py', 'scripts/admit_nav_research.py',
+  'scripts/local-runtime/storage-cutover.py',
+  'scripts/local-runtime/freeze-dsa-sqlite.py',
+  'scripts/local-runtime/sqlite_cutover_delta.py',
+  'scripts/local-runtime/migrate-provider-postgres.py',
+  'scripts/local-runtime/dsa-state-retention.py', 'api',
     'data_provider', 'src', 'scripts/data-runtime-contract.json']));
   assert.equal(readFileSync(join(target, 'src/data/assets/stocks.index.json'), 'utf8'), '受控索引原字节');
   assert.ok(!existsSync(join(target, 'src/__pycache__')));
@@ -60,7 +65,7 @@ test('载荷只复制明确代码及资产，保留受控数据字节，不构�
 });
 
 for (const name of ['.dockerignore', 'requirements.txt', 'docker/Dockerfile', 'patches/longbridge-sdk/native.patch',
-  'src/services/thesis_ledger_control.py']) {
+  'src/services/thesis_ledger_control.py', 'src/data/minute_postgres.sql']) {
   test(`兼容性预检拒绝输入漂移：${name}`, (t) => {
     const { root, source } = fixture(t);
     const baseline = join(root, 'baseline.json');

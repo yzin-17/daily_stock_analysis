@@ -5,6 +5,12 @@ app_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mode="${1:-}"
 shift || true
 case "$mode" in
+  storage-acceptance-program) [[ $# == 0 ]] || exit 2; cat "$app_dir/scripts/local-runtime/verify-storage-live.py" ;;
+  storage-cutover-command)
+    [[ $# == 1 && ( "$1" = apply || "$1" = rollback ) ]] || exit 2
+    printf '%s\n' python -B scripts/local-runtime/storage-cutover.py "$1"
+    ;;
+  postgres-schema) [[ $# == 0 ]] || exit 2; cat "$app_dir/src/data/minute_postgres.sql" ;;
   sync-preflight) bash "$app_dir/scripts/deployment/preflight.sh" "$@" ;;
   sync-payload)
     [[ $# == 1 && "$1" = /* ]] || exit 2
@@ -29,5 +35,5 @@ case "$mode" in
   stage-named-v1-state) python3 "$app_dir/scripts/local-runtime/preview_named_v1_policy.py" "$@" ;;
   snapshot-state-program) [[ $# == 0 ]] || exit 2; cat "$app_dir/scripts/deployment/snapshot-state.py" ;;
   state-tree-program) [[ $# == 0 ]] || exit 2; cat "$app_dir/scripts/deployment/state-tree-digest.py" ;;
-  *) printf '用法：local-deployment.sh <sync-preflight|sync-payload|build-config|prepare-build|cleanup-build|snapshot-state|archive-state|stage-named-v1-state|snapshot-state-program|state-tree-program> <参数>\n' >&2; exit 2 ;;
+  *) printf '用法：local-deployment.sh <postgres-schema|sync-preflight|sync-payload|build-config|prepare-build|cleanup-build|snapshot-state|archive-state|stage-named-v1-state|snapshot-state-program|state-tree-program> <参数>\n' >&2; exit 2 ;;
 esac

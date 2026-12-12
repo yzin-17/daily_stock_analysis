@@ -1,0 +1,434 @@
+{
+  "migration": "b1efbc6d60b94d1b958d3d4059d7420f",
+  "snapshot": {
+    "pinnedAt": "2026-12-01T20:54:30.317395+00:00",
+    "sha256": {
+      "stock_analysis.db": "487428a25343389ababb3fe3f89335db1c07e2111e32f9415b891c0eab2f046a",
+      "rule-source-monitor.sqlite": "2f9e79c7110180571467ebad9f525bfa61e2eff883aeae55898019262bf3eda5"
+    }
+  },
+  "tables": [
+    {
+      "table": "agent_provider_turns",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "alert_cooldowns",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "alert_notifications",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "alert_rules",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "alert_triggers",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "analysis_history",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "backtest_results",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "backtest_summaries",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "config",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 1,
+      "sourceSHA256": "812388186527f8674e1fef45c2923782250c6d6ef020ce53d5b6dc4773ee71af",
+      "postgresRows": 1,
+      "postgresSHA256": "812388186527f8674e1fef45c2923782250c6d6ef020ce53d5b6dc4773ee71af"
+    },
+    {
+      "table": "conversation_messages",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "conversation_session_states",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "conversation_summaries",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "decision_signal_feedback",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "decision_signal_outcomes",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "decision_signals",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "fundamental_snapshot",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "intelligence_items",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "intelligence_sources",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "latest",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 44,
+      "sourceSHA256": "ce8d2e1a3c0c979d592a2a550d16ffe17faf4c1fee93e619bc362ad43abbf6b5",
+      "postgresRows": 44,
+      "postgresSHA256": "ce8d2e1a3c0c979d592a2a550d16ffe17faf4c1fee93e619bc362ad43abbf6b5"
+    },
+    {
+      "table": "llm_usage",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "news_intel",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_accounts",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_cash_ledger",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_corporate_actions",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_daily_snapshots",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_fx_rates",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 1,
+      "sourceSHA256": "88f3ccfdbf9a6cf363349c48feeef68ef7801fbd9ddeb9233e1eafc3793dc14f",
+      "postgresRows": 1,
+      "postgresSHA256": "88f3ccfdbf9a6cf363349c48feeef68ef7801fbd9ddeb9233e1eafc3793dc14f"
+    },
+    {
+      "table": "portfolio_position_lots",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_positions",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "portfolio_trades",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "rule_material_coverage_v1",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 2,
+      "sourceSHA256": "9707a9199c0dbb9f54a7909cc92bf161e74557e0aac92a0505e56edfb4e9aa47",
+      "postgresRows": 2,
+      "postgresSHA256": "9707a9199c0dbb9f54a7909cc92bf161e74557e0aac92a0505e56edfb4e9aa47"
+    },
+    {
+      "table": "run_failures",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 21,
+      "sourceSHA256": "c2d447d2a3d8c18ac1993dd8eecf44128d22dc88638acc9a02383e8d0ffadf7a",
+      "postgresRows": 21,
+      "postgresSHA256": "c2d447d2a3d8c18ac1993dd8eecf44128d22dc88638acc9a02383e8d0ffadf7a"
+    },
+    {
+      "table": "run_metadata",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 17,
+      "sourceSHA256": "cf0ea1c60544d317a181c467e086ef05122565c0e7741f9d21cea8463629e21f",
+      "postgresRows": 17,
+      "postgresSHA256": "cf0ea1c60544d317a181c467e086ef05122565c0e7741f9d21cea8463629e21f"
+    },
+    {
+      "table": "runs",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 19,
+      "sourceSHA256": "fe58c7289d7e8eaa9f85fb16f4a559ea137aef566de158f0da46b235b2772219",
+      "postgresRows": 19,
+      "postgresSHA256": "fe58c7289d7e8eaa9f85fb16f4a559ea137aef566de158f0da46b235b2772219"
+    },
+    {
+      "table": "schedule",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 1,
+      "sourceSHA256": "8866ba71f5268167daa87a667be283f46157c02fa42cccb71d1fff043f962ac4",
+      "postgresRows": 1,
+      "postgresSHA256": "8866ba71f5268167daa87a667be283f46157c02fa42cccb71d1fff043f962ac4"
+    },
+    {
+      "table": "schema_migrations",
+      "source": "stock_analysis.db",
+      "destination": "备份留存",
+      "sourceRows": 1,
+      "sourceSHA256": "db42a9a304018d00f2837e8910f6d6c69c91173e53ad916c4cccd90dabccb550"
+    },
+    {
+      "table": "screening_runs",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "skill_opinion_outcomes",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "skill_opinion_samples",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "stock_daily",
+      "source": "stock_analysis.db",
+      "destination": "退役空表跳过",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "thesis_ledger_account_access",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 4,
+      "sourceSHA256": "f306d3a1f99051f2cb5fa546a14b466e57c52e6007c56679004bb5683ed8d977",
+      "postgresRows": 4,
+      "postgresSHA256": "f306d3a1f99051f2cb5fa546a14b466e57c52e6007c56679004bb5683ed8d977"
+    },
+    {
+      "table": "thesis_ledger_capability_verification",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 48,
+      "sourceSHA256": "5e3563629d0d475bad0f00e2d965a034348c42df7e1e0cbabeeeb28b16cbc600",
+      "postgresRows": 48,
+      "postgresSHA256": "5e3563629d0d475bad0f00e2d965a034348c42df7e1e0cbabeeeb28b16cbc600"
+    },
+    {
+      "table": "thesis_ledger_catalog_ack",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 1,
+      "sourceSHA256": "f5bd46888c1e5f39a63d3e774a8c0a42016c85ec2cb392dc0ff670c5a759b83c",
+      "postgresRows": 1,
+      "postgresSHA256": "f5bd46888c1e5f39a63d3e774a8c0a42016c85ec2cb392dc0ff670c5a759b83c"
+    },
+    {
+      "table": "thesis_ledger_catalog_generation",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 5,
+      "sourceSHA256": "38ec62f3199e4bc5718dfdd2462332f6a55867608a9a7f62192a2c6be7b3e298",
+      "postgresRows": 5,
+      "postgresSHA256": "38ec62f3199e4bc5718dfdd2462332f6a55867608a9a7f62192a2c6be7b3e298"
+    },
+    {
+      "table": "thesis_ledger_catalog_job",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 1670,
+      "sourceSHA256": "bb9c454fbde3c299ee379902422477033cfbf4030def29ffbbfe266355f234ed",
+      "postgresRows": 1670,
+      "postgresSHA256": "bb9c454fbde3c299ee379902422477033cfbf4030def29ffbbfe266355f234ed"
+    },
+    {
+      "table": "thesis_ledger_policy_history",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 202,
+      "sourceSHA256": "b3c277b33bcf60d75e023c7d055bfae8149bce044cbe93ca7dda821129991a22",
+      "postgresRows": 202,
+      "postgresSHA256": "b3c277b33bcf60d75e023c7d055bfae8149bce044cbe93ca7dda821129991a22"
+    },
+    {
+      "table": "thesis_ledger_policy_state",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 1,
+      "sourceSHA256": "4f7dfeeff9e34acb192b9cc7985cf9b30307831e4e123797d494411cc74460c1",
+      "postgresRows": 1,
+      "postgresSHA256": "4f7dfeeff9e34acb192b9cc7985cf9b30307831e4e123797d494411cc74460c1"
+    },
+    {
+      "table": "thesis_ledger_provider_config",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 11,
+      "sourceSHA256": "b0ffff8c37b1f229cc9ee1f006b7b3c670fcbc7db64fbdf2280b4e3d8b4568a4",
+      "postgresRows": 11,
+      "postgresSHA256": "b0ffff8c37b1f229cc9ee1f006b7b3c670fcbc7db64fbdf2280b4e3d8b4568a4"
+    },
+    {
+      "table": "thesis_ledger_provider_health",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 136,
+      "sourceSHA256": "e963dcaa2d28d6aff641c618879959c5bf7428e6cea831442c324299f5070096",
+      "postgresRows": 136,
+      "postgresSHA256": "e963dcaa2d28d6aff641c618879959c5bf7428e6cea831442c324299f5070096"
+    },
+    {
+      "table": "thesis_ledger_provider_oauth_session",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "postgresRows": 0,
+      "postgresSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "thesis_ledger_provider_request_budget",
+      "source": "stock_analysis.db",
+      "destination": "备份留存",
+      "sourceRows": 4,
+      "sourceSHA256": "2bad1040e628229897de30994d77c3e2a2a1c67062e17636544e0387122e32c5"
+    },
+    {
+      "table": "thesis_ledger_provider_tombstone",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 0,
+      "sourceSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "postgresRows": 0,
+      "postgresSHA256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "table": "thesis_ledger_route_admission_v3",
+      "source": "stock_analysis.db",
+      "destination": "迁入专库",
+      "sourceRows": 12,
+      "sourceSHA256": "623369a502ee3b3436ba41e481ecfc87733d3c7d4d518606964eb99e4f7b7462",
+      "postgresRows": 12,
+      "postgresSHA256": "623369a502ee3b3436ba41e481ecfc87733d3c7d4d518606964eb99e4f7b7462"
+    },
+    {
+      "table": "version_snapshots",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 48,
+      "sourceSHA256": "22d1df0fedb0e250d28f4e8777661778393497d06cb240b106448893558e1207",
+      "postgresRows": 48,
+      "postgresSHA256": "22d1df0fedb0e250d28f4e8777661778393497d06cb240b106448893558e1207"
+    },
+    {
+      "table": "versions",
+      "source": "rule-source-monitor.sqlite",
+      "destination": "迁入专库",
+      "sourceRows": 48,
+      "sourceSHA256": "2e1fe08f64d168dfd94a600fa933fe9f512266c68dc7a2af3ac0ec5a8286e873",
+      "postgresRows": 48,
+      "postgresSHA256": "2e1fe08f64d168dfd94a600fa933fe9f512266c68dc7a2af3ac0ec5a8286e873"
+    }
+  ]
+}

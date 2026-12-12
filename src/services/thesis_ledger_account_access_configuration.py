@@ -80,5 +80,8 @@ def configure_provider(store, provider_id, value, *, fixture=False):
         if _account_snapshot(source, current) != current:
             raise ControlContractError("PROVIDER_CREDENTIAL_CHANGED", "来源端点变化，权限记录未采用")
         if not fixture:
-            write_record(connection, current, level, report)
+            if callable(getattr(type(store), "write_account_report", None)):
+                store.write_account_report(connection.db, current, level, report)
+            else:
+                write_record(connection, current, level, report)
     return store.save_provider_config(provider_id, patch, after_save=persist)

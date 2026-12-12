@@ -21,6 +21,11 @@ rollback_files() {
 trap 'rollback_files' EXIT
 expected='server.py
 scripts/admit_nav_research.py
+scripts/local-runtime/storage-cutover.py
+scripts/local-runtime/freeze-dsa-sqlite.py
+scripts/local-runtime/sqlite_cutover_delta.py
+scripts/local-runtime/migrate-provider-postgres.py
+scripts/local-runtime/dsa-state-retention.py
 api
 data_provider
 src
@@ -28,7 +33,7 @@ scripts/data-runtime-contract.json'
 test "$(cat "$stage/payload.paths")" = "$expected"
 while IFS= read -r name; do
   case "$name" in
-    server.py|api|data_provider|src|scripts/admit_nav_research.py|scripts/data-runtime-contract.json) ;;
+    server.py|api|data_provider|src|scripts/admit_nav_research.py|scripts/local-runtime/*.py|scripts/data-runtime-contract.json) ;;
     *) printf '非法 DSA 代码路径\n' >&2; exit 2 ;;
   esac
   test -e "$stage/$name"

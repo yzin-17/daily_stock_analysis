@@ -15,7 +15,7 @@ def configured_settings(store, provider_id):
     with store._connect() as connection:
         row = connection.execute("SELECT settings_json FROM thesis_ledger_provider_config WHERE provider_id = ?",
                                  (provider_id,)).fetchone()
-    return json.loads(row[0]) if row else {}
+    return json.loads(row["settings_json"]) if row else {}
 
 
 def configured_level(store, provider_id):
@@ -35,12 +35,19 @@ def _identity(snapshot, level, key):
 
 
 def load_record(store, snapshot, level):
+    if callable(getattr(type(store), "account_report", None)):
+        report = store.account_report(snapshot.provider_id, expected_snapshot=snapshot)
+        return report if report and report.get("accountLevel") == level else None
     with store._connect() as connection:
         if not connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (TABLE,)).fetchone():
             return None
         key = connection.execute(f"SELECT identity FROM {TABLE} WHERE provider_id='@identity-key'").fetchone()
         row = connection.execute(f"SELECT identity, report_json FROM {TABLE} WHERE provider_id=?",
                                  (snapshot.provider_id,)).fetchone()
+    return match_record(snapshot, level, key, row)
+
+
+def match_record(snapshot, level, key, row):
     if not key or not row or not hmac.compare_digest(bytes(row[0]), _identity(snapshot, level, bytes(key[0]))):
         return None
     try:
@@ -65,7 +72,7 @@ def load_record(store, snapshot, level):
         return None
 
 
-def write_record(connection, snapshot, level, report):
+def persisted_report(snapshot, level, report):
     persisted = deepcopy(report)
     persisted.update(credentialContext="current", configVersion=snapshot.config_version, persisted=True)
     if level is not None:
@@ -76,6 +83,11 @@ def write_record(connection, snapshot, level, report):
     for route in persisted["routes"]:
         route["access"].pop("validUntil", None)
         route["access"].update(configVersion=snapshot.config_version, persisted=True)
+    return persisted
+
+
+def write_record(connection, snapshot, level, report):
+    persisted = persisted_report(snapshot, level, report)
     connection.execute(f"CREATE TABLE IF NOT EXISTS {TABLE} "
                        "(provider_id TEXT PRIMARY KEY, identity BLOB NOT NULL, report_json TEXT NOT NULL)")
     connection.execute(f"INSERT OR IGNORE INTO {TABLE} VALUES ('@identity-key', ?, '{{}}')", (token_bytes(32),))
@@ -90,12 +102,15 @@ def save_record(store, snapshot, level, report):
     from src.services.thesis_ledger_capability_sources import CAPABILITY_SOURCES
     source = CAPABILITY_SOURCES.source(snapshot.provider_id)
     with store._schema_lock, store._connect() as connection:
-        connection.execute("BEGIN IMMEDIATE")
+        store._begin_provider_write(connection)
         current = store.provider_credential_snapshot(snapshot.provider_id)
         if source.account_access_snapshot is not None:
             current = source.account_access_snapshot(current)
         if current != snapshot or configured_level(store, snapshot.provider_id) != level:
             raise ControlContractError("PROVIDER_CREDENTIAL_CHANGED", "账号配置变化，权限记录未采用")
-        persisted = write_record(connection, snapshot, level, report)
+        if callable(getattr(type(store), "write_account_report", None)):
+            persisted = store.write_account_report(connection.db, current, level, report)
+        else:
+            persisted = write_record(connection, snapshot, level, report)
         connection.commit()
     return persisted

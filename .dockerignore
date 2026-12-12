@@ -33,6 +33,7 @@ env/
 data/
 logs/
 reports/
+var/
 *.log
 
 # 忽略测试和文档

@@ -8,6 +8,13 @@ from .thesis_ledger_control import ThesisLedgerControlStore, _database_path
 
 
 class ReadOnlyProbeStore(ThesisLedgerControlStore):
+    def __new__(cls, database_path=None):
+        from src.data.storage_backend import postgres_active
+        if postgres_active(database_path):
+            from src.data.provider_postgres import PostgresProbeStore
+            return PostgresProbeStore(database_path)
+        return super().__new__(cls)
+
     def __init__(self, database_path=None):
         self.database_path = database_path or _database_path()
 

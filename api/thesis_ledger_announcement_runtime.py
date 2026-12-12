@@ -5,7 +5,7 @@ from data_provider.thesis_ledger_sources.official_states import RISK, SUSPENSION
 from src.services.thesis_ledger_announcements import AnnouncementRepository
 from src.services.thesis_ledger_announcement_jobs import AnnouncementJobs
 from src.services.thesis_ledger_announcement_runtime import AnnouncementRuntime
-from src.services.thesis_ledger_control import ThesisLedgerControlStore
+from src.data.storage_backend import control_store
 
 ANNOUNCEMENT_TARGETS = {
     ("DAILY_TRADING_STATUS", SUSPENSION),
@@ -32,4 +32,4 @@ def create_announcement_runtime():
     repository = AnnouncementRepository()
     return AnnouncementRuntime(AnnouncementJobs(repository.root),
                                partial(acquire_announcements, repository=repository),
-                               partial(announcements_selected, ThesisLedgerControlStore()))
+                               partial(announcements_selected, control_store()))

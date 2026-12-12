@@ -4,7 +4,7 @@ import threading
 
 from src.services.provider_credentials_runtime import ProviderCredentialSnapshot
 from src.services.provider_oauth_manager import sdk_oauth_builder
-from src.services.provider_oauth_store import ProviderOAuthStore
+from src.data.storage_backend import oauth_store
 from src.services.provider_oauth_contract import OAuthStateError, validate_oauth_token
 from src.services.thesis_ledger_control import _encrypt_secret
 
@@ -21,7 +21,7 @@ def build_page_oauth(
     client_id = snapshot.values.get("clientId", "")
     token_json = snapshot.values.get("tokenJson", "")
     validate_oauth_token(client_id, token_json)
-    repository = None if read_only or snapshot.source == "environment" else ProviderOAuthStore(database_path, encrypt=_encrypt_secret)
+    repository = None if read_only or snapshot.source == "environment" else oauth_store(database_path, encrypt=_encrypt_secret)
     expected_version = [snapshot.credential_version]
     lock = threading.Lock()
 

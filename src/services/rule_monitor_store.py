@@ -51,13 +51,17 @@ class RuleMonitorStore:
                 CREATE TABLE IF NOT EXISTS version_snapshots (kind TEXT NOT NULL, identity TEXT NOT NULL,
                     digest TEXT NOT NULL, format TEXT, body TEXT, reason TEXT, captured TEXT NOT NULL,
                     PRIMARY KEY(kind,identity,digest));
+                CREATE TABLE IF NOT EXISTS rule_material_coverage_v1 (
+                    identity TEXT NOT NULL, pack_hash TEXT NOT NULL, material TEXT, outcome TEXT NOT NULL,
+                    checked REAL NOT NULL, next_check REAL NOT NULL, evidence TEXT NOT NULL,
+                    PRIMARY KEY(identity,pack_hash));
                 PRAGMA user_version=4;
             """)
             previous = db.execute("SELECT sources FROM config WHERE id=1").fetchone()
             if json.loads(previous["sources"]):
                 last = db.execute("SELECT MAX(created) FROM runs").fetchone()[0]
                 due = (last if last is not None else self.clock()) + 86400
-                db.execute("INSERT OR IGNORE INTO schedule VALUES(1,?,?,?)",
+                db.execute("INSERT INTO schedule VALUES(1,?,?,?) ON CONFLICT(id) DO NOTHING",
                     (DEFAULT_SCHEDULE, DEFAULT_TIMEZONE, due))
 
     @contextmanager
@@ -65,8 +69,7 @@ class RuleMonitorStore:
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
-            if write:
-                db.execute("BEGIN IMMEDIATE")
+            db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             yield db
             if db.in_transaction:
                 db.commit()
@@ -76,6 +79,10 @@ class RuleMonitorStore:
             raise
         finally:
             db.close()
+
+    @staticmethod
+    def encode_snapshot_body(body):
+        return body
 
     @staticmethod
     def _config(db):
@@ -89,7 +96,6 @@ class RuleMonitorStore:
 
     def config(self):
         with self.connection() as db:
-            db.execute("BEGIN")
             return self._config(db)
 
     def configure(self, expected_revision, enabled, source_ids):
@@ -100,7 +106,7 @@ class RuleMonitorStore:
             if changed != 1:
                 raise MonitorConflict("config_revision_conflict")
             if source_ids:
-                db.execute("INSERT OR IGNORE INTO schedule VALUES(1,?,?,?)",
+                db.execute("INSERT INTO schedule VALUES(1,?,?,?) ON CONFLICT(id) DO NOTHING",
                     (DEFAULT_SCHEDULE, DEFAULT_TIMEZONE, self.clock() + 86400))
             schedule = db.execute("SELECT * FROM schedule WHERE id=1").fetchone()
             if enabled and not previous["enabled"] and schedule and schedule["next_due"] <= self.clock():
@@ -114,10 +120,10 @@ class RuleMonitorStore:
         with self.connection(True) as db:
             exists = db.execute("SELECT 1 FROM schedule WHERE id=1").fetchone() is not None
             changed = db.execute("UPDATE config SET revision=revision+1,sources=?,enabled=? WHERE id=1 AND revision=?",
-                (json.dumps(source_ids), self._config(db)["enabled"] if exists else 1, expected_revision)).rowcount
+                (json.dumps(source_ids), int(self._config(db)["enabled"]) if exists else 1, expected_revision)).rowcount
             if changed != 1:
                 raise MonitorConflict("config_revision_conflict")
-            db.execute("INSERT OR IGNORE INTO schedule VALUES(1,?,?,?)",
+            db.execute("INSERT INTO schedule VALUES(1,?,?,?) ON CONFLICT(id) DO NOTHING",
                 (DEFAULT_SCHEDULE, DEFAULT_TIMEZONE, self.clock() + 86400))
             return self._config(db)
 
@@ -205,7 +211,7 @@ class RuleMonitorStore:
 
     def finish(self, identity, owner, error=None, interrupted=False):
         with self.connection(True) as db:
-            return db.execute("UPDATE runs SET status=CASE WHEN ? THEN 'interrupted' WHEN ? IS NOT NULL THEN 'failed' "
+            return db.execute("UPDATE runs SET status=CASE WHEN ?=1 THEN 'interrupted' WHEN CAST(? AS TEXT) IS NOT NULL THEN 'failed' "
                 "WHEN unavailable>0 THEN 'partial' ELSE 'succeeded' END,finished=?,error=? "
                 "WHERE id=? AND status='running' AND attempt=1 AND owner=? AND lease>?",
                 (int(interrupted), error, self.clock(), error, identity, owner, self.clock())).rowcount == 1

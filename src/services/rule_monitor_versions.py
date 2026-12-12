@@ -42,13 +42,13 @@ class RuleMonitorVersions:
             "WHERE v.kind=? AND v.identity=? AND v.digest=?", (kind, identity, digest)).fetchone()
         if row is None:
             raise KeyError("rule_monitor_version_not_found")
-        return {"status": "available" if row["body"] is not None else "unavailable",
-            "format": row["format"], "text": row["body"], "capturedAt": row["captured"],
+        body = row["body"]
+        return {"status": "available" if body is not None else "unavailable",
+            "format": row["format"], "text": body.decode("utf-8") if isinstance(body, bytes) else body, "capturedAt": row["captured"],
             "reason": row["reason"] if row["captured"] is not None else "legacy_missing"}
 
     def read(self, kind, identity, digest, base_hash=None):
         with self.store.connection() as db:
-            db.execute("BEGIN")
             snapshot = self._read(db, kind, identity, digest)
             comparison = None
             if base_hash is not None:

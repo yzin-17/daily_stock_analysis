@@ -24,6 +24,7 @@ from typing import Any, Callable, Mapping
 from src.services.provider_credentials_runtime import ProviderCredentialSnapshot
 from src.services.provider_oauth_contract import OAuthStateError
 from src.services.thesis_ledger_nav_dates import validate_nav_history
+from src.data.storage_backend import control_store
 from src.services.thesis_ledger_control import (
     PROVIDER_MANIFESTS,
     ControlContractError,
@@ -370,7 +371,7 @@ class ThesisLedgerProviderRuntime:
         adapters: dict[str, Any] | None = None,
         clock: Callable[[], float] | None = None,
     ) -> None:
-        self.store = store or ThesisLedgerControlStore()
+        self.store = store or control_store()
         self.adapters = adapters or {}
         self._adapter_versions: dict[str, ProviderCredentialSnapshot] = {}
         self._adapter_cache_lock = threading.RLock()

@@ -4,6 +4,7 @@ from contextlib import closing
 from datetime import date, datetime, timezone
 from typing import Any, Callable, Optional
 
+from data_provider.fx_rates import FxClose, fetch_fx_rate_from_yfinance
 from src.data.fx_rate_repository import FxRateRepository
 
 FX_MAX_AGE_DAYS = 7
@@ -17,13 +18,18 @@ def _utc_iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat()
 
 
-def _fetch_yahoo_rate(**values: Any) -> float | None:
-    from data_provider.fx_rates import fetch_fx_rate_from_yfinance
+def _fetch_yahoo_rate(**values: Any) -> FxClose | None:
     return fetch_fx_rate_from_yfinance(**values)
 
 
 def real_fx_rates(base_currency: str, currencies: list[str], as_of: date) -> dict[str, Any]:
-    with closing(FxRateRepository()) as repo:
+    from src.data.storage_backend import postgres_active
+    if postgres_active():
+        from src.data.fx_rate_postgres import PostgresFxRateRepository
+        repository = PostgresFxRateRepository()
+    else:
+        repository = FxRateRepository()
+    with closing(repository) as repo:
         return build_fx_rates(base_currency, currencies, as_of, repo=repo, fetch=_fetch_yahoo_rate)
 
 
@@ -91,7 +97,7 @@ def cached_fx_rate(
 
 
 def build_fx_rates(
-    base_currency: str, currencies: list[str], as_of: date, *, repo: Any, fetch: Callable[..., float | None],
+    base_currency: str, currencies: list[str], as_of: date, *, repo: Any, fetch: Callable[..., FxClose | None],
 ) -> dict[str, Any]:
     rows: list[dict[str, Any]] = []
     for currency in currencies:
@@ -124,20 +130,22 @@ def build_fx_rates(
                 )
             except Exception:  # noqa: BLE001 - contract returns unavailable status.
                 fetched = None
-            if fetched is not None and fetched > 0:
+            if fetched is not None and 0 <= (as_of - fetched.rate_date).days <= FX_MAX_AGE_DAYS:
+                fetched_at = datetime.now(timezone.utc)
                 repo.save_fx_rate(
                     from_currency=currency,
                     to_currency=base_currency,
-                    rate_date=as_of,
-                    rate=fetched,
+                    rate_date=fetched.rate_date,
+                    rate=fetched.value,
                     source="yfinance",
                     is_stale=False,
+                    fetched_at=fetched_at,
                 )
                 cached = {
-                    "rate": float(fetched),
-                    "rate_date": as_of,
+                    "rate": fetched.value,
+                    "rate_date": fetched.rate_date,
                     "provider": "yfinance",
-                    "fetched_at": _now_iso(),
+                    "fetched_at": _utc_iso(fetched_at),
                     "stale": False,
                 }
         if cached is None or (as_of - cached["rate_date"]).days > FX_MAX_AGE_DAYS:

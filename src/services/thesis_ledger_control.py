@@ -177,6 +177,49 @@ DEFAULT_CATALOG: tuple[dict[str, Any], ...] = (
 )
 
 
+def credential_snapshot_from_row(normalized, row) -> ProviderCredentialSnapshot:
+    manifest = PROVIDER_MANIFESTS[normalized]
+    source, _, configured, method = _credential_state(manifest, row)
+    config_version = int(row["config_version"]) if row else 0
+    credential_version = int(row["credential_version"]) if row else 0
+    values: dict[str, str] = {}
+    if source == "control" and row and row["credential_ciphertext"]:
+        try:
+            credential = decode_credential_plaintext(
+                _decrypt_secret(
+                    str(row["secret_key_version"] or ""),
+                    str(row["credential_ciphertext"]),
+                )
+            )
+            validate_stored_credential(normalized, credential)
+            if credential.method == "oauth":
+                validate_oauth_token(
+                    credential.values.get("clientId", ""),
+                    credential.values.get("tokenJson", ""),
+                )
+        except (ControlContractError, ValueError, OAuthStateError) as exc:
+            raise ControlContractError(
+                "SECRET_CREDENTIAL_INVALID",
+                "Provider 页面凭证无法安全解析",
+            ) from exc
+        values = dict(credential.values)
+    elif source == "environment":
+        values = _environment_credential_values(normalized)
+        if values:
+            values = environment_snapshot_values(normalized, values)
+            method = environment_credential_method(normalized, values)
+    if not configured and manifest.get("requiresCredential", False):
+        values = {}
+    return ProviderCredentialSnapshot.create(
+        normalized,
+        source,
+        method,
+        values,
+        config_version,
+        credential_version,
+    )
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -505,10 +548,12 @@ def normalize_policy_v3(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class ThesisLedgerControlStore:
-    """Small SQLite repository for the DSA-owned control projection."""
+class _SqliteControlStorage:
+    @staticmethod
+    def _begin_provider_write(connection):
+        connection.execute("BEGIN IMMEDIATE")
 
-    _schema_lock = threading.RLock()
+    """SQLite 控制存储的初始化与兼容升级。"""
 
     def __init__(self, database_path: str | None = None) -> None:
         self.database_path = database_path or _database_path()
@@ -698,6 +743,84 @@ class ThesisLedgerControlStore:
                 """
             )
 
+    def _rotate_provider_credentials(self) -> None:
+        """Re-encrypt credentials with the current key when a previous key is retained."""
+
+        try:
+            current_version, _ = _secret_key()
+        except ControlContractError:
+            # A store without configured credentials must remain usable for read-only
+            # Contract and fixture tests; saving credentials still fails closed.
+            return
+        with self._schema_lock, self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT provider_id, credential_ciphertext, secret_key_version
+                FROM thesis_ledger_provider_config
+                WHERE credential_ciphertext IS NOT NULL
+                  AND secret_key_version IS NOT NULL
+                  AND secret_key_version != ?
+                """,
+                (current_version,),
+            ).fetchall()
+            updates: list[tuple[str, str, str]] = []
+            for row in rows:
+                try:
+                    plaintext = _decrypt_secret(
+                        str(row["secret_key_version"]),
+                        str(row["credential_ciphertext"]),
+                    )
+                    _, ciphertext = _encrypt_secret(plaintext)
+                except ControlContractError:
+                    logger.warning(
+                        "Provider credential rotation deferred provider=%s version=%s",
+                        row["provider_id"],
+                        row["secret_key_version"],
+                    )
+                    # Do not partially rotate the key ring. The previous key
+                    # must remain available until every stored credential is
+                    # verified under the new key.
+                    return
+                updates.append((ciphertext, str(row["provider_id"]), str(row["credential_ciphertext"])))
+            if not updates:
+                return
+            now = _utc_now()
+            self._begin_provider_write(connection)
+            try:
+                for ciphertext, provider_id, previous in updates:
+                    connection.execute(
+                        """
+                        UPDATE thesis_ledger_provider_config
+                        SET credential_ciphertext=?, secret_key_version=?, updated_at=?
+                        WHERE provider_id=? AND credential_ciphertext=?
+                        """,
+                        (ciphertext, current_version, now, provider_id, previous),
+                    )
+                connection.commit()
+            except Exception:
+                connection.rollback()
+                raise
+
+
+class ControlPolicyStore:
+    """两种控制库存储共用的策略、精确准入与健康语义。"""
+
+    _schema_lock = threading.RLock()
+    _revision_conflicts = (sqlite3.IntegrityError,)
+
+    @staticmethod
+    def _begin_policy_write(connection):
+        connection.execute("BEGIN IMMEDIATE")
+
+    def policy_history_revision(self, consumer: str, revision: int):
+        """按联合主键读回当时冻结的修订，包括原生效投影和原错误。"""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM thesis_ledger_policy_history WHERE consumer = ? AND revision = ?",
+                (consumer, revision),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
     def _configuration(self, connection: sqlite3.Connection) -> dict[str, sqlite3.Row]:
         return {
             row["provider_id"]: row
@@ -849,7 +972,7 @@ class ThesisLedgerControlStore:
             _utc_now(),
         )
         with self._schema_lock, self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+            self._begin_policy_write(connection)
             existing = connection.execute(
                 """
                 SELECT * FROM thesis_ledger_route_admission_v3
@@ -957,7 +1080,7 @@ class ThesisLedgerControlStore:
             raise ValueError("RouteAdmission invalidation reason is required")
         identity = self._route_admission_identity_v3(key, target, consumer)
         with self._schema_lock, self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+            self._begin_policy_write(connection)
             connection.execute(
                 """
                 UPDATE thesis_ledger_route_admission_v3
@@ -1004,64 +1127,6 @@ class ThesisLedgerControlStore:
         return self._set_route_admission_state_v3(
             key=key, target=target, status="revoked", reason=reason, consumer=consumer
         )
-
-    def _rotate_provider_credentials(self) -> None:
-        """Re-encrypt credentials with the current key when a previous key is retained."""
-
-        try:
-            current_version, _ = _secret_key()
-        except ControlContractError:
-            # A store without configured credentials must remain usable for read-only
-            # Contract and fixture tests; saving credentials still fails closed.
-            return
-        with self._schema_lock, self._connect() as connection:
-            rows = connection.execute(
-                """
-                SELECT provider_id, credential_ciphertext, secret_key_version
-                FROM thesis_ledger_provider_config
-                WHERE credential_ciphertext IS NOT NULL
-                  AND secret_key_version IS NOT NULL
-                  AND secret_key_version != ?
-                """,
-                (current_version,),
-            ).fetchall()
-            updates: list[tuple[str, str]] = []
-            for row in rows:
-                try:
-                    plaintext = _decrypt_secret(
-                        str(row["secret_key_version"]),
-                        str(row["credential_ciphertext"]),
-                    )
-                    _, ciphertext = _encrypt_secret(plaintext)
-                except ControlContractError:
-                    logger.warning(
-                        "Provider credential rotation deferred provider=%s version=%s",
-                        row["provider_id"],
-                        row["secret_key_version"],
-                    )
-                    # Do not partially rotate the key ring. The previous key
-                    # must remain available until every stored credential is
-                    # verified under the new key.
-                    return
-                updates.append((ciphertext, str(row["provider_id"])))
-            if not updates:
-                return
-            now = _utc_now()
-            connection.execute("BEGIN IMMEDIATE")
-            try:
-                for ciphertext, provider_id in updates:
-                    connection.execute(
-                        """
-                        UPDATE thesis_ledger_provider_config
-                        SET credential_ciphertext=?, secret_key_version=?, updated_at=?
-                        WHERE provider_id=?
-                        """,
-                        (ciphertext, current_version, now, provider_id),
-                    )
-                connection.commit()
-            except Exception:
-                connection.rollback()
-                raise
 
     def _health(
         self,
@@ -1216,7 +1281,7 @@ class ThesisLedgerControlStore:
         request_id = policy["requestId"]
         with self._schema_lock, self._connect() as connection:
             try:
-                connection.execute("BEGIN IMMEDIATE")
+                self._begin_policy_write(connection)
                 current = self._current_policy_state(connection)
                 if current is not None:
                     current_revision = int(current["revision"])
@@ -1298,7 +1363,7 @@ class ThesisLedgerControlStore:
             except ControlContractError:
                 connection.rollback()
                 raise
-            except sqlite3.IntegrityError as error:
+            except self._revision_conflicts as error:
                 connection.rollback()
                 raise ControlContractError(
                     "REVISION_CONFLICT",
@@ -1368,21 +1433,54 @@ class ThesisLedgerControlStore:
             )
             return dict(row) if row else None
 
-    def claim_provider_request_budget(
+    def record_health(
         self,
         provider_id: str,
         capability: str,
         instrument_type: str,
-        symbol: str,
         *,
+        state: str,
+        circuit: str = "closed",
+        consecutive_failures: int = 0,
+        latency_ms: int | None = None,
+        error_code: str | None = None,
         upstream_source: str | None = None,
-        request_id: str | None = None,
-        now: float | None = None,
-        budget_seconds: int = PROVIDER_REQUEST_BUDGET_SECONDS,
-    ) -> dict[str, Any]:
-        """兼容旧内部调用；不再计数、持久化或阻断来源请求。"""
-        return {"allowed": True, "requestKey": "", "attemptedAt": now,
-                "expiresAt": now, "remainingSeconds": 0}
+    ) -> None:
+        source = str(upstream_source).strip().lower() if upstream_source else None
+        scope_key = ":".join(
+            (CONSUMER_NAMESPACE, provider_id, capability, instrument_type, source)
+        ) if source else ":".join(
+            (CONSUMER_NAMESPACE, provider_id, capability, instrument_type)
+        )
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO thesis_ledger_provider_health
+                (scope_key, provider_id, capability, instrument_type, state, circuit,
+                 consecutive_failures, latency_ms, error_code, checked_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(scope_key) DO UPDATE SET
+                  state=excluded.state,
+                  circuit=excluded.circuit,
+                  consecutive_failures=excluded.consecutive_failures,
+                  latency_ms=excluded.latency_ms,
+                  error_code=excluded.error_code,
+                  checked_at=excluded.checked_at
+                """,
+                (
+                    scope_key,
+                    provider_id,
+                    capability,
+                    instrument_type,
+                    state,
+                    circuit,
+                    consecutive_failures,
+                    latency_ms,
+                    error_code,
+                    _utc_now(),
+                ),
+            )
+            connection.commit()
 
     def provider_registry(self) -> list[dict[str, Any]]:
         from src.services.thesis_ledger_provider_capability_projection import exact_provider_manifests
@@ -1454,55 +1552,525 @@ class ThesisLedgerControlStore:
                 )
             return result
 
+
+class ControlCatalogStore:
+    """共享目录游标、刷新任务租约与消费者确认的业务语义。"""
+
+    @staticmethod
+    def _begin_catalog_write(connection):
+        connection.execute("BEGIN IMMEDIATE")
+
+    def catalog_acknowledgement(self, consumer):
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM thesis_ledger_catalog_ack WHERE consumer = ?", (consumer,)
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def _ensure_catalog(self, connection: sqlite3.Connection) -> sqlite3.Row:
+        existing = connection.execute(
+            "SELECT * FROM thesis_ledger_catalog_generation ORDER BY generation DESC LIMIT 1"
+        ).fetchone()
+        if existing:
+            return existing
+        if os.getenv("THESIS_LEDGER_FIXTURE_MODE", "false").strip().lower() not in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }:
+            raise ControlContractError(
+                "CATALOG_NOT_READY",
+                "Catalog 尚未生成，请先触发同步任务",
+                status_code=409,
+            )
+        items = sorted(DEFAULT_CATALOG, key=lambda item: (item["canonicalCode"], item["market"], item["instrumentType"]))
+        checksum = hashlib.sha256(_json(items).encode("utf-8")).hexdigest()
+        cursor = "generation:1"
+        in_transaction = connection.in_transaction
+        connection.execute(
+            """
+            INSERT INTO thesis_ledger_catalog_generation
+            (generation, checksum, cursor, complete, items_json, created_at)
+            VALUES (1, ?, ?, 1, ?, ?) ON CONFLICT(generation) DO NOTHING
+            """,
+            (checksum, cursor, _json(items), _utc_now()),
+        )
+        if not in_transaction:
+            connection.commit()
+        return connection.execute(
+            "SELECT * FROM thesis_ledger_catalog_generation WHERE generation=1"
+        ).fetchone()
+
+    def catalog_snapshot(self, cursor: str | None = None) -> dict[str, Any]:
+        from src.services.thesis_ledger_catalog_contract import catalog_snapshot
+        return catalog_snapshot(self, cursor)
+
+    def catalog_delta(self, cursor: str) -> dict[str, Any]:
+        from src.services.thesis_ledger_catalog_contract import catalog_delta
+        return catalog_delta(self, cursor)
+
+    def catalog_ack(self, payload: dict[str, Any]) -> dict[str, Any]:
+        from src.services.thesis_ledger_catalog_contract import catalog_ack
+        return catalog_ack(self, payload)
+
+    def _catalog_job_owner_value(self, owner: str | None) -> str:
+        value = str(owner or "").strip()
+        return value[:128] if value else self._catalog_job_owner
+
+    @staticmethod
+    def _timeout_catalog_job(
+        connection: sqlite3.Connection,
+        row: sqlite3.Row,
+        now: str,
+    ) -> sqlite3.Row:
+        error = _json_load(row["error_json"], {})
+        if not isinstance(error, dict):
+            error = {}
+        error.update(
+            {
+                "code": CATALOG_JOB_LEASE_EXPIRED_CODE,
+                "message": "Catalog Job lease 已过期，任务可重试",
+                "retryable": True,
+            }
+        )
+        connection.execute(
+            """
+            UPDATE thesis_ledger_catalog_job
+            SET status='timeout', error_json=?, updated_at=?
+            WHERE id=? AND status='running'
+            """,
+            (_json(error), now, row["id"]),
+        )
+        return connection.execute(
+            "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
+            (row["id"],),
+        ).fetchone()
+
+    def _reclaim_expired_catalog_jobs(
+        self,
+        connection: sqlite3.Connection,
+        now: str,
+    ) -> None:
+        running_jobs = connection.execute(
+            "SELECT * FROM thesis_ledger_catalog_job WHERE status='running'"
+        ).fetchall()
+        for row in running_jobs:
+            if not _lease_is_valid(row["lease_expires_at"], now):
+                self._timeout_catalog_job(connection, row, now)
+
+    def _claim_catalog_job(
+        self,
+        owner: str,
+        *,
+        initial_status: str = "pending",
+        scope: str = "CN",
+    ) -> tuple[sqlite3.Row, bool]:
+        """在同一写事务中去重并声明一个目录任务。"""
+        if initial_status not in {"pending", "running"}:
+            raise ValueError(f"unsupported Catalog Job initial status: {initial_status}")
+        job_id = str(uuid.uuid4())
+        with self._schema_lock, self._connect() as connection:
+            try:
+                # Claim, stale-lease reclamation and de-duplication must be a
+                # single writer transaction so separate API workers
+                # cannot both create a running Catalog Job.
+                self._begin_catalog_write(connection)
+                now = _utc_now()
+                self._reclaim_expired_catalog_jobs(connection, now)
+                running = connection.execute(
+                    """
+                    SELECT * FROM thesis_ledger_catalog_job
+                    WHERE status IN ('pending', 'running')
+                    ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,
+                             created_at
+                    LIMIT 1
+                    """
+                ).fetchone()
+                if running is not None:
+                    if running["scope"] != scope:
+                        raise ControlContractError("CATALOG_SCOPE_BUSY", "另一市场范围的目录任务正在执行", status_code=409)
+                    connection.commit()
+                    return running, False
+                latest = connection.execute(
+                    """
+                    SELECT generation FROM thesis_ledger_catalog_generation
+                    ORDER BY generation DESC LIMIT 1
+                    """
+                ).fetchone()
+                requested_generation = int(latest["generation"]) + 1 if latest else 1
+                connection.execute(
+                    """
+                    INSERT INTO thesis_ledger_catalog_job
+                    (id, status, generation, checksum, error_json, owner,
+                     lease_expires_at, created_at, updated_at, scope)
+                    VALUES (?, ?, ?, '', NULL, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        job_id,
+                        initial_status,
+                        requested_generation,
+                        owner,
+                        _lease_expires_at(now) if initial_status == "running" else None,
+                        now,
+                        now,
+                        scope,
+                    ),
+                )
+                connection.commit()
+                row = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
+                ).fetchone()
+                return row, True
+            except Exception:
+                connection.rollback()
+                raise
+
+    def _start_catalog_job(self, job_id: str, owner: str) -> sqlite3.Row | None:
+        """Atomically move one pending Job to running and acquire its lease."""
+        with self._schema_lock, self._connect() as connection:
+            try:
+                self._begin_catalog_write(connection)
+                row = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
+                    (job_id,),
+                ).fetchone()
+                if row is None:
+                    connection.commit()
+                    return None
+                if row["status"] != "pending":
+                    connection.commit()
+                    return row
+                now = _utc_now()
+                connection.execute(
+                    """
+                    UPDATE thesis_ledger_catalog_job
+                    SET status='running', lease_expires_at=?, updated_at=?
+                    WHERE id=? AND status='pending' AND owner=?
+                    """,
+                    (_lease_expires_at(now), now, job_id, owner),
+                )
+                connection.commit()
+                return connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
+                    (job_id,),
+                ).fetchone()
+            except Exception:
+                connection.rollback()
+                raise
+
+    def _complete_catalog_job(
+        self,
+        job_id: str,
+        owner: str,
+        items: list[dict[str, Any]],
+        failures: dict[str, str],
+    ) -> sqlite3.Row:
+        """校验 owner/lease 后原子发布 Catalog generation 并完成 Job。"""
+        checksum = hashlib.sha256(_json(items).encode("utf-8")).hexdigest()
+        with self._schema_lock, self._connect() as connection:
+            try:
+                self._begin_catalog_write(connection)
+                row = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
+                ).fetchone()
+                now = _utc_now()
+                if row is None:
+                    raise ControlContractError(
+                        "CATALOG_JOB_NOT_FOUND",
+                        "Catalog Job 不存在，无法完成任务",
+                        status_code=409,
+                    )
+                if row["status"] != "running" or row["owner"] != owner:
+                    connection.commit()
+                    return row
+                if not _lease_is_valid(row["lease_expires_at"], now):
+                    timed_out = self._timeout_catalog_job(connection, row, now)
+                    connection.commit()
+                    return timed_out
+
+                latest = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_generation ORDER BY generation DESC LIMIT 1"
+                ).fetchone()
+                if latest is not None:
+                    from src.services.thesis_ledger_catalog_contract import current_catalog_row
+                    current_catalog_row(latest)
+                if latest is not None and latest["checksum"] == checksum:
+                    generation = int(latest["generation"])
+                    cursor = str(latest["cursor"])
+                else:
+                    generation = int(latest["generation"]) + 1 if latest else 1
+                    cursor = f"generation:{generation}"
+                    connection.execute(
+                        """
+                        INSERT INTO thesis_ledger_catalog_generation
+                        (generation, checksum, cursor, complete, items_json, created_at)
+                        VALUES (?, ?, ?, 1, ?, ?)
+                        """,
+                        (generation, checksum, cursor, _json(items), now),
+                    )
+                    connection.execute(
+                        "DELETE FROM thesis_ledger_catalog_generation WHERE generation < ?",
+                        (max(1, generation - 4),),
+                    )
+                connection.execute(
+                    """
+                    UPDATE thesis_ledger_catalog_job
+                    SET status='succeeded', generation=?, checksum=?, error_json=?, updated_at=?
+                    WHERE id=? AND owner=? AND status='running'
+                    """,
+                    (
+                        generation,
+                        checksum,
+                        _json({"providerFailures": failures}) if failures else None,
+                        now,
+                        job_id,
+                        owner,
+                    ),
+                )
+                connection.commit()
+                return connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
+                ).fetchone()
+            except Exception:
+                connection.rollback()
+                raise
+
+    def _fail_catalog_job(
+        self,
+        job_id: str,
+        owner: str,
+        *,
+        error: dict[str, Any] | None = None,
+    ) -> sqlite3.Row:
+        """在 owner/lease 仍有效时记录可重试的 Catalog Job 失败。"""
+        with self._schema_lock, self._connect() as connection:
+            try:
+                self._begin_catalog_write(connection)
+                row = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
+                ).fetchone()
+                now = _utc_now()
+                if row is None or row["status"] != "running" or row["owner"] != owner:
+                    connection.commit()
+                    return row
+                if not _lease_is_valid(row["lease_expires_at"], now):
+                    result = self._timeout_catalog_job(connection, row, now)
+                else:
+                    connection.execute(
+                        """
+                    UPDATE thesis_ledger_catalog_job
+                        SET status='failed',
+                            error_json=?,
+                            updated_at=?
+                        WHERE id=? AND owner=? AND status='running'
+                        """,
+                        (
+                            _json(
+                                error
+                                or {
+                                    "code": "catalog_provider_unavailable",
+                                    "retryable": True,
+                                }
+                            ),
+                            now,
+                            job_id,
+                            owner,
+                        ),
+                    )
+                    result = connection.execute(
+                        "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
+                        (job_id,),
+                    ).fetchone()
+                connection.commit()
+                return result
+            except Exception:
+                connection.rollback()
+                raise
+
+    def recover_catalog_jobs(self, owner: str) -> list[tuple[str, str]]:
+        """Recover pending Jobs after a process restart without duplicating work."""
+        recovered: list[tuple[str, str]] = []
+        with self._schema_lock, self._connect() as connection:
+            try:
+                self._begin_catalog_write(connection)
+                now = _utc_now()
+                self._reclaim_expired_catalog_jobs(connection, now)
+                timeout_rows = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE status='timeout'"
+                ).fetchall()
+                for row in timeout_rows:
+                    if row["scope"] == "HK_US":
+                        continue
+                    error = _json_load(row["error_json"], {})
+                    if not isinstance(error, dict):
+                        continue
+                    if error.get("code") != CATALOG_JOB_LEASE_EXPIRED_CODE:
+                        continue
+                    if error.get("requeued"):
+                        continue
+                    active = connection.execute(
+                        """
+                        SELECT 1 FROM thesis_ledger_catalog_job
+                        WHERE status IN ('pending', 'running') AND generation = ?
+                        LIMIT 1
+                        """,
+                        (row["generation"],),
+                    ).fetchone()
+                    if active is not None:
+                        continue
+                    error["requeued"] = True
+                    connection.execute(
+                        """
+                        UPDATE thesis_ledger_catalog_job
+                        SET error_json=?, updated_at=?
+                        WHERE id=? AND status='timeout'
+                        """,
+                        (_json(error), now, row["id"]),
+                    )
+                    requeued_id = str(uuid.uuid4())
+                    connection.execute(
+                        """
+                        INSERT INTO thesis_ledger_catalog_job
+                        (id, status, generation, checksum, error_json, owner,
+                         lease_expires_at, created_at, updated_at)
+                        VALUES (?, 'pending', ?, '', NULL, ?, NULL, ?, ?)
+                        """,
+                        (requeued_id, row["generation"], owner, now, now),
+                    )
+                pending_rows = connection.execute(
+                    """
+                    SELECT id, owner FROM thesis_ledger_catalog_job
+                    WHERE status='pending'
+                    ORDER BY created_at
+                    """
+                ).fetchall()
+                connection.commit()
+                recovered.extend(
+                    (str(row["id"]), str(row["owner"] or owner))
+                    for row in pending_rows
+                )
+                return recovered
+            except Exception:
+                connection.rollback()
+                raise
+
+    def trigger_catalog_job(self, *, owner: str | None = None, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Create or reuse a Catalog Job without waiting for Provider I/O."""
+        if payload is not None:
+            from src.services.thesis_ledger_catalog_contract import require_catalog_request
+            require_catalog_request(payload)
+        job_owner = self._catalog_job_owner_value(owner)
+        job, claimed = self._claim_catalog_job(job_owner, initial_status="pending", scope=(payload or {}).get("scope", "CN"))
+        if claimed:
+            self._catalog_worker().enqueue(
+                str(job["id"]), job_owner
+            )
+        result = self._job_payload(job)
+        return {**result, "requestId": payload["requestId"]} if payload is not None else result
+
+    def get_catalog_job(self, job_id: str) -> dict[str, Any]:
+        """读取一个 Catalog Job，并在读取时回收已失效的 running lease。"""
+        with self._schema_lock, self._connect() as connection:
+            try:
+                self._begin_catalog_write(connection)
+                self._reclaim_expired_catalog_jobs(connection, _utc_now())
+                row = connection.execute(
+                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
+                    (job_id,),
+                ).fetchone()
+                if row is None:
+                    connection.rollback()
+                    raise ControlContractError(
+                        "CATALOG_JOB_NOT_FOUND",
+                        "Catalog Job 不存在",
+                        status_code=404,
+                    )
+                connection.commit()
+                return self._job_payload(row)
+            except ControlContractError:
+                raise
+            except Exception:
+                connection.rollback()
+                raise
+
+    def release_catalog_job_on_stop(self, job_id: str, owner: str) -> None:
+        """仅释放当前仍有效的领取，未完成目录保持可恢复。"""
+        with self._schema_lock, self._connect() as connection:
+            connection.execute(
+                "UPDATE thesis_ledger_catalog_job SET status='pending', lease_expires_at=NULL, "
+                "error_json=?, updated_at=? WHERE id=? AND owner=? AND status='running' AND lease_expires_at>?",
+                (_json({"code": "CATALOG_WORKER_STOPPED", "retryable": True}), _utc_now(), job_id, owner, _utc_now()),
+            )
+
+    def execute_catalog_job(self, job_id: str, owner: str) -> dict[str, Any]:
+        from src.services.thesis_ledger_catalog_refresh import execute_catalog_job
+        return execute_catalog_job(self, job_id, owner)
+
+    @staticmethod
+    def _job_payload(row: sqlite3.Row, *, now: str | None = None) -> dict[str, Any]:
+        status = str(row["status"])
+        current_time = now or _utc_now()
+        return {
+            "contractVersion": CONTROL_CONTRACT_VERSION,
+            "consumer": CONSUMER_NAMESPACE,
+            "id": row["id"],
+            "scope": row["scope"],
+            "status": status,
+            "generation": int(row["generation"]),
+            "checksum": row["checksum"],
+            "error": _json_load(row["error_json"], None),
+            "owner": row["owner"],
+            "leaseExpiresAt": row["lease_expires_at"],
+            "leaseValid": status == "running"
+            and _lease_is_valid(row["lease_expires_at"], current_time),
+            "retryable": status in {"failed", "timeout"},
+            "createdAt": row["created_at"],
+            "updatedAt": row["updated_at"],
+        }
+
+
+class ThesisLedgerControlStore(ControlPolicyStore, ControlCatalogStore, _SqliteControlStorage):
+    """保留已部署维护命令使用的构造入口，跟随本数据卷的切换点。"""
+
+    def __new__(cls, database_path=None):
+        if cls is ThesisLedgerControlStore:
+            from src.data.storage_backend import postgres_active
+            if postgres_active(database_path):
+                from src.data.provider_postgres import PostgresControlStore
+                return object.__new__(PostgresControlStore)
+        return super().__new__(cls)
+
+
+    def _catalog_worker(self):
+        return _catalog_job_manager_for(self.database_path)
+
+    def claim_provider_request_budget(
+        self,
+        provider_id: str,
+        capability: str,
+        instrument_type: str,
+        symbol: str,
+        *,
+        upstream_source: str | None = None,
+        request_id: str | None = None,
+        now: float | None = None,
+        budget_seconds: int = PROVIDER_REQUEST_BUDGET_SECONDS,
+    ) -> dict[str, Any]:
+        """兼容旧内部调用；不再计数、持久化或阻断来源请求。"""
+        return {"allowed": True, "requestKey": "", "attemptedAt": now,
+                "expiresAt": now, "remainingSeconds": 0}
+
     def provider_credential_snapshot(self, provider_id: str) -> ProviderCredentialSnapshot:
         """Return an immutable runtime snapshot without exposing it in HTTP responses."""
 
         normalized = _validate_provider_id(provider_id, "runtime-snapshot")
-        manifest = PROVIDER_MANIFESTS[normalized]
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT * FROM thesis_ledger_provider_config WHERE provider_id = ?",
                 (normalized,),
             ).fetchone()
-            source, _, configured, method = _credential_state(manifest, row)
-            config_version = int(row["config_version"]) if row else 0
-            credential_version = int(row["credential_version"]) if row else 0
-            values: dict[str, str] = {}
-            if source == "control" and row and row["credential_ciphertext"]:
-                try:
-                    credential = decode_credential_plaintext(
-                        _decrypt_secret(
-                            str(row["secret_key_version"] or ""),
-                            str(row["credential_ciphertext"]),
-                        )
-                    )
-                    validate_stored_credential(normalized, credential)
-                    if credential.method == "oauth":
-                        validate_oauth_token(
-                            credential.values.get("clientId", ""),
-                            credential.values.get("tokenJson", ""),
-                        )
-                except (ControlContractError, ValueError, OAuthStateError) as exc:
-                    raise ControlContractError(
-                        "SECRET_CREDENTIAL_INVALID",
-                        "Provider 页面凭证无法安全解析",
-                    ) from exc
-                values = dict(credential.values)
-            elif source == "environment":
-                values = _environment_credential_values(normalized)
-                if values:
-                    values = environment_snapshot_values(normalized, values)
-                    method = environment_credential_method(normalized, values)
-            if not configured and manifest.get("requiresCredential", False):
-                values = {}
-            return ProviderCredentialSnapshot.create(
-                normalized,
-                source,
-                method,
-                values,
-                config_version,
-                credential_version,
-            )
+        return credential_snapshot_from_row(normalized, row)
 
     def remove_provider(self, provider_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         request_id = _request_id(payload.get("requestId"))
@@ -1518,7 +2086,7 @@ class ThesisLedgerControlStore:
             )
         now = _utc_now()
         with self._schema_lock, self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+            self._begin_provider_write(connection)
             existing = connection.execute(
                 "SELECT config_version, credential_version, credential_ciphertext "
                 "FROM thesis_ledger_provider_config WHERE provider_id = ?",
@@ -1612,7 +2180,7 @@ class ThesisLedgerControlStore:
             )
 
         with self._schema_lock, self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+            self._begin_provider_write(connection)
             try:
                 existing = connection.execute(
                     "SELECT * FROM thesis_ledger_provider_config WHERE provider_id = ?",
@@ -1754,516 +2322,6 @@ class ThesisLedgerControlStore:
                 "requestId": request_id,
             }
 
-    def record_health(
-        self,
-        provider_id: str,
-        capability: str,
-        instrument_type: str,
-        *,
-        state: str,
-        circuit: str = "closed",
-        consecutive_failures: int = 0,
-        latency_ms: int | None = None,
-        error_code: str | None = None,
-        upstream_source: str | None = None,
-    ) -> None:
-        source = str(upstream_source).strip().lower() if upstream_source else None
-        scope_key = ":".join(
-            (CONSUMER_NAMESPACE, provider_id, capability, instrument_type, source)
-        ) if source else ":".join(
-            (CONSUMER_NAMESPACE, provider_id, capability, instrument_type)
-        )
-        with self._connect() as connection:
-            connection.execute(
-                """
-                INSERT INTO thesis_ledger_provider_health
-                (scope_key, provider_id, capability, instrument_type, state, circuit,
-                 consecutive_failures, latency_ms, error_code, checked_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(scope_key) DO UPDATE SET
-                  state=excluded.state,
-                  circuit=excluded.circuit,
-                  consecutive_failures=excluded.consecutive_failures,
-                  latency_ms=excluded.latency_ms,
-                  error_code=excluded.error_code,
-                  checked_at=excluded.checked_at
-                """,
-                (
-                    scope_key,
-                    provider_id,
-                    capability,
-                    instrument_type,
-                    state,
-                    circuit,
-                    consecutive_failures,
-                    latency_ms,
-                    error_code,
-                    _utc_now(),
-                ),
-            )
-            connection.commit()
-
-    def _ensure_catalog(self, connection: sqlite3.Connection) -> sqlite3.Row:
-        existing = connection.execute(
-            "SELECT * FROM thesis_ledger_catalog_generation ORDER BY generation DESC LIMIT 1"
-        ).fetchone()
-        if existing:
-            return existing
-        if os.getenv("THESIS_LEDGER_FIXTURE_MODE", "false").strip().lower() not in {
-            "1",
-            "true",
-            "yes",
-            "on",
-        }:
-            raise ControlContractError(
-                "CATALOG_NOT_READY",
-                "Catalog 尚未生成，请先触发同步任务",
-                status_code=409,
-            )
-        items = sorted(DEFAULT_CATALOG, key=lambda item: (item["canonicalCode"], item["market"], item["instrumentType"]))
-        checksum = hashlib.sha256(_json(items).encode("utf-8")).hexdigest()
-        cursor = "generation:1"
-        in_transaction = connection.in_transaction
-        connection.execute(
-            """
-            INSERT INTO thesis_ledger_catalog_generation
-            (generation, checksum, cursor, complete, items_json, created_at)
-            VALUES (1, ?, ?, 1, ?, ?)
-            """,
-            (checksum, cursor, _json(items), _utc_now()),
-        )
-        if not in_transaction:
-            connection.commit()
-        return connection.execute(
-            "SELECT * FROM thesis_ledger_catalog_generation WHERE generation=1"
-        ).fetchone()
-
-    def catalog_snapshot(self, cursor: str | None = None) -> dict[str, Any]:
-        from src.services.thesis_ledger_catalog_contract import catalog_snapshot
-        return catalog_snapshot(self, cursor)
-
-    def catalog_delta(self, cursor: str) -> dict[str, Any]:
-        from src.services.thesis_ledger_catalog_contract import catalog_delta
-        return catalog_delta(self, cursor)
-
-    def catalog_ack(self, payload: dict[str, Any]) -> dict[str, Any]:
-        from src.services.thesis_ledger_catalog_contract import catalog_ack
-        return catalog_ack(self, payload)
-
-    def _catalog_job_owner_value(self, owner: str | None) -> str:
-        value = str(owner or "").strip()
-        return value[:128] if value else self._catalog_job_owner
-
-    @staticmethod
-    def _timeout_catalog_job(
-        connection: sqlite3.Connection,
-        row: sqlite3.Row,
-        now: str,
-    ) -> sqlite3.Row:
-        error = _json_load(row["error_json"], {})
-        if not isinstance(error, dict):
-            error = {}
-        error.update(
-            {
-                "code": CATALOG_JOB_LEASE_EXPIRED_CODE,
-                "message": "Catalog Job lease 已过期，任务可重试",
-                "retryable": True,
-            }
-        )
-        connection.execute(
-            """
-            UPDATE thesis_ledger_catalog_job
-            SET status='timeout', error_json=?, updated_at=?
-            WHERE id=? AND status='running'
-            """,
-            (_json(error), now, row["id"]),
-        )
-        return connection.execute(
-            "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
-            (row["id"],),
-        ).fetchone()
-
-    def _reclaim_expired_catalog_jobs(
-        self,
-        connection: sqlite3.Connection,
-        now: str,
-    ) -> None:
-        running_jobs = connection.execute(
-            "SELECT * FROM thesis_ledger_catalog_job WHERE status='running'"
-        ).fetchall()
-        for row in running_jobs:
-            if not _lease_is_valid(row["lease_expires_at"], now):
-                self._timeout_catalog_job(connection, row, now)
-
-    def _claim_catalog_job(
-        self,
-        owner: str,
-        *,
-        initial_status: str = "pending",
-        scope: str = "CN",
-    ) -> tuple[sqlite3.Row, bool]:
-        """在单一 SQLite 写事务中去重并声明一个 Catalog Job。"""
-        if initial_status not in {"pending", "running"}:
-            raise ValueError(f"unsupported Catalog Job initial status: {initial_status}")
-        job_id = str(uuid.uuid4())
-        with self._schema_lock, self._connect() as connection:
-            try:
-                # Claim, stale-lease reclamation and de-duplication must be a
-                # single SQLite writer transaction so separate API workers
-                # cannot both create a running Catalog Job.
-                connection.execute("BEGIN IMMEDIATE")
-                now = _utc_now()
-                self._reclaim_expired_catalog_jobs(connection, now)
-                running = connection.execute(
-                    """
-                    SELECT * FROM thesis_ledger_catalog_job
-                    WHERE status IN ('pending', 'running')
-                    ORDER BY CASE status WHEN 'running' THEN 0 ELSE 1 END,
-                             created_at
-                    LIMIT 1
-                    """
-                ).fetchone()
-                if running is not None:
-                    if running["scope"] != scope:
-                        raise ControlContractError("CATALOG_SCOPE_BUSY", "另一市场范围的目录任务正在执行", status_code=409)
-                    connection.commit()
-                    return running, False
-                latest = connection.execute(
-                    """
-                    SELECT generation FROM thesis_ledger_catalog_generation
-                    ORDER BY generation DESC LIMIT 1
-                    """
-                ).fetchone()
-                requested_generation = int(latest["generation"]) + 1 if latest else 1
-                connection.execute(
-                    """
-                    INSERT INTO thesis_ledger_catalog_job
-                    (id, status, generation, checksum, error_json, owner,
-                     lease_expires_at, created_at, updated_at, scope)
-                    VALUES (?, ?, ?, '', NULL, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        job_id,
-                        initial_status,
-                        requested_generation,
-                        owner,
-                        _lease_expires_at(now) if initial_status == "running" else None,
-                        now,
-                        now,
-                        scope,
-                    ),
-                )
-                connection.commit()
-                row = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
-                ).fetchone()
-                return row, True
-            except Exception:
-                connection.rollback()
-                raise
-
-    def _start_catalog_job(self, job_id: str, owner: str) -> sqlite3.Row | None:
-        """Atomically move one pending Job to running and acquire its lease."""
-        with self._schema_lock, self._connect() as connection:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                row = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
-                    (job_id,),
-                ).fetchone()
-                if row is None:
-                    connection.commit()
-                    return None
-                if row["status"] != "pending":
-                    connection.commit()
-                    return row
-                now = _utc_now()
-                connection.execute(
-                    """
-                    UPDATE thesis_ledger_catalog_job
-                    SET status='running', lease_expires_at=?, updated_at=?
-                    WHERE id=? AND status='pending' AND owner=?
-                    """,
-                    (_lease_expires_at(now), now, job_id, owner),
-                )
-                connection.commit()
-                return connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
-                    (job_id,),
-                ).fetchone()
-            except Exception:
-                connection.rollback()
-                raise
-
-    def _complete_catalog_job(
-        self,
-        job_id: str,
-        owner: str,
-        items: list[dict[str, Any]],
-        failures: dict[str, str],
-    ) -> sqlite3.Row:
-        """校验 owner/lease 后原子发布 Catalog generation 并完成 Job。"""
-        checksum = hashlib.sha256(_json(items).encode("utf-8")).hexdigest()
-        with self._schema_lock, self._connect() as connection:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                row = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
-                ).fetchone()
-                now = _utc_now()
-                if row is None:
-                    raise ControlContractError(
-                        "CATALOG_JOB_NOT_FOUND",
-                        "Catalog Job 不存在，无法完成任务",
-                        status_code=409,
-                    )
-                if row["status"] != "running" or row["owner"] != owner:
-                    connection.commit()
-                    return row
-                if not _lease_is_valid(row["lease_expires_at"], now):
-                    timed_out = self._timeout_catalog_job(connection, row, now)
-                    connection.commit()
-                    return timed_out
-
-                latest = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_generation ORDER BY generation DESC LIMIT 1"
-                ).fetchone()
-                if latest is not None:
-                    from src.services.thesis_ledger_catalog_contract import current_catalog_row
-                    current_catalog_row(latest)
-                if latest is not None and latest["checksum"] == checksum:
-                    generation = int(latest["generation"])
-                    cursor = str(latest["cursor"])
-                else:
-                    generation = int(latest["generation"]) + 1 if latest else 1
-                    cursor = f"generation:{generation}"
-                    connection.execute(
-                        """
-                        INSERT INTO thesis_ledger_catalog_generation
-                        (generation, checksum, cursor, complete, items_json, created_at)
-                        VALUES (?, ?, ?, 1, ?, ?)
-                        """,
-                        (generation, checksum, cursor, _json(items), now),
-                    )
-                    connection.execute(
-                        "DELETE FROM thesis_ledger_catalog_generation WHERE generation < ?",
-                        (max(1, generation - 4),),
-                    )
-                connection.execute(
-                    """
-                    UPDATE thesis_ledger_catalog_job
-                    SET status='succeeded', generation=?, checksum=?, error_json=?, updated_at=?
-                    WHERE id=? AND owner=? AND status='running'
-                    """,
-                    (
-                        generation,
-                        checksum,
-                        _json({"providerFailures": failures}) if failures else None,
-                        now,
-                        job_id,
-                        owner,
-                    ),
-                )
-                connection.commit()
-                return connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
-                ).fetchone()
-            except Exception:
-                connection.rollback()
-                raise
-
-    def _fail_catalog_job(
-        self,
-        job_id: str,
-        owner: str,
-        *,
-        error: dict[str, Any] | None = None,
-    ) -> sqlite3.Row:
-        """在 owner/lease 仍有效时记录可重试的 Catalog Job 失败。"""
-        with self._schema_lock, self._connect() as connection:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                row = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?", (job_id,)
-                ).fetchone()
-                now = _utc_now()
-                if row is None or row["status"] != "running" or row["owner"] != owner:
-                    connection.commit()
-                    return row
-                if not _lease_is_valid(row["lease_expires_at"], now):
-                    result = self._timeout_catalog_job(connection, row, now)
-                else:
-                    connection.execute(
-                        """
-                    UPDATE thesis_ledger_catalog_job
-                        SET status='failed',
-                            error_json=?,
-                            updated_at=?
-                        WHERE id=? AND owner=? AND status='running'
-                        """,
-                        (
-                            _json(
-                                error
-                                or {
-                                    "code": "catalog_provider_unavailable",
-                                    "retryable": True,
-                                }
-                            ),
-                            now,
-                            job_id,
-                            owner,
-                        ),
-                    )
-                    result = connection.execute(
-                        "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
-                        (job_id,),
-                    ).fetchone()
-                connection.commit()
-                return result
-            except Exception:
-                connection.rollback()
-                raise
-
-    def recover_catalog_jobs(self, owner: str) -> list[tuple[str, str]]:
-        """Recover pending Jobs after a process restart without duplicating work."""
-        recovered: list[tuple[str, str]] = []
-        with self._schema_lock, self._connect() as connection:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                now = _utc_now()
-                self._reclaim_expired_catalog_jobs(connection, now)
-                timeout_rows = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE status='timeout'"
-                ).fetchall()
-                for row in timeout_rows:
-                    if row["scope"] == "HK_US":
-                        continue
-                    error = _json_load(row["error_json"], {})
-                    if not isinstance(error, dict):
-                        continue
-                    if error.get("code") != CATALOG_JOB_LEASE_EXPIRED_CODE:
-                        continue
-                    if error.get("requeued"):
-                        continue
-                    active = connection.execute(
-                        """
-                        SELECT 1 FROM thesis_ledger_catalog_job
-                        WHERE status IN ('pending', 'running') AND generation = ?
-                        LIMIT 1
-                        """,
-                        (row["generation"],),
-                    ).fetchone()
-                    if active is not None:
-                        continue
-                    error["requeued"] = True
-                    connection.execute(
-                        """
-                        UPDATE thesis_ledger_catalog_job
-                        SET error_json=?, updated_at=?
-                        WHERE id=? AND status='timeout'
-                        """,
-                        (_json(error), now, row["id"]),
-                    )
-                    requeued_id = str(uuid.uuid4())
-                    connection.execute(
-                        """
-                        INSERT INTO thesis_ledger_catalog_job
-                        (id, status, generation, checksum, error_json, owner,
-                         lease_expires_at, created_at, updated_at)
-                        VALUES (?, 'pending', ?, '', NULL, ?, NULL, ?, ?)
-                        """,
-                        (requeued_id, row["generation"], owner, now, now),
-                    )
-                pending_rows = connection.execute(
-                    """
-                    SELECT id, owner FROM thesis_ledger_catalog_job
-                    WHERE status='pending'
-                    ORDER BY created_at
-                    """
-                ).fetchall()
-                connection.commit()
-                recovered.extend(
-                    (str(row["id"]), str(row["owner"] or owner))
-                    for row in pending_rows
-                )
-                return recovered
-            except Exception:
-                connection.rollback()
-                raise
-
-    def trigger_catalog_job(self, *, owner: str | None = None, payload: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Create or reuse a Catalog Job without waiting for Provider I/O."""
-        if payload is not None:
-            from src.services.thesis_ledger_catalog_contract import require_catalog_request
-            require_catalog_request(payload)
-        job_owner = self._catalog_job_owner_value(owner)
-        job, claimed = self._claim_catalog_job(job_owner, initial_status="pending", scope=(payload or {}).get("scope", "CN"))
-        if claimed:
-            _catalog_job_manager_for(self.database_path).enqueue(
-                str(job["id"]), job_owner
-            )
-        result = self._job_payload(job)
-        return {**result, "requestId": payload["requestId"]} if payload is not None else result
-
-    def get_catalog_job(self, job_id: str) -> dict[str, Any]:
-        """读取一个 Catalog Job，并在读取时回收已失效的 running lease。"""
-        with self._schema_lock, self._connect() as connection:
-            try:
-                connection.execute("BEGIN IMMEDIATE")
-                self._reclaim_expired_catalog_jobs(connection, _utc_now())
-                row = connection.execute(
-                    "SELECT * FROM thesis_ledger_catalog_job WHERE id = ?",
-                    (job_id,),
-                ).fetchone()
-                if row is None:
-                    connection.rollback()
-                    raise ControlContractError(
-                        "CATALOG_JOB_NOT_FOUND",
-                        "Catalog Job 不存在",
-                        status_code=404,
-                    )
-                connection.commit()
-                return self._job_payload(row)
-            except ControlContractError:
-                raise
-            except Exception:
-                connection.rollback()
-                raise
-
-    def release_catalog_job_on_stop(self, job_id: str, owner: str) -> None:
-        """仅释放当前仍有效的领取，未完成目录保持可恢复。"""
-        with self._schema_lock, self._connect() as connection:
-            connection.execute(
-                "UPDATE thesis_ledger_catalog_job SET status='pending', lease_expires_at=NULL, "
-                "error_json=?, updated_at=? WHERE id=? AND owner=? AND status='running' AND lease_expires_at>?",
-                (_json({"code": "CATALOG_WORKER_STOPPED", "retryable": True}), _utc_now(), job_id, owner, _utc_now()),
-            )
-
-    def execute_catalog_job(self, job_id: str, owner: str) -> dict[str, Any]:
-        from src.services.thesis_ledger_catalog_refresh import execute_catalog_job
-        return execute_catalog_job(self, job_id, owner)
-
-    @staticmethod
-    def _job_payload(row: sqlite3.Row, *, now: str | None = None) -> dict[str, Any]:
-        status = str(row["status"])
-        current_time = now or _utc_now()
-        return {
-            "contractVersion": CONTROL_CONTRACT_VERSION,
-            "consumer": CONSUMER_NAMESPACE,
-            "id": row["id"],
-            "scope": row["scope"],
-            "status": status,
-            "generation": int(row["generation"]),
-            "checksum": row["checksum"],
-            "error": _json_load(row["error_json"], None),
-            "owner": row["owner"],
-            "leaseExpiresAt": row["lease_expires_at"],
-            "leaseValid": status == "running"
-            and _lease_is_valid(row["lease_expires_at"], current_time),
-            "retryable": status in {"failed", "timeout"},
-            "createdAt": row["created_at"],
-            "updatedAt": row["updated_at"],
-        }
 
 
 _catalog_job_managers = catalog_worker.catalog_job_workers
@@ -2271,4 +2329,7 @@ _catalog_job_managers_lock = catalog_worker.catalog_job_workers_lock
 
 
 def _catalog_job_manager_for(database_path: str) -> catalog_worker.CatalogJobWorker:
+    from src.data.storage_backend import control_store, postgres_active
+    if postgres_active(database_path):
+        return control_store(database_path)._catalog_worker()
     return catalog_worker.catalog_worker_for(database_path, ThesisLedgerControlStore)

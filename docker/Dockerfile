@@ -46,7 +46,7 @@ COPY requirements.txt /compat/
 COPY docker/Dockerfile docker/entrypoint.sh /compat/docker/
 COPY patches/longbridge-sdk/ /compat/patches/longbridge-sdk/
 COPY scripts/build_thesis_ledger_longbridge_sdk.py scripts/verify_longbridge_native_storage.py scripts/sdk-source.json /compat/scripts/
-COPY src/data/fx_rate_repository.py /compat/src/data/
+COPY src/data/fx_rate_repository.py src/data/minute_postgres.sql /compat/src/data/
 COPY src/services/provider_oauth_store.py src/services/thesis_ledger_control.py /compat/src/services/
 RUN python /compat/scripts/data_runtime_compatibility.py --root /compat --output /wheels/data-runtime-inputs.json
 
@@ -104,6 +104,7 @@ COPY api/ ./api/
 COPY data_provider/ ./data_provider/
 COPY src/ ./src/
 COPY scripts/admit_nav_research.py ./scripts/admit_nav_research.py
+COPY scripts/local-runtime/storage-cutover.py scripts/local-runtime/freeze-dsa-sqlite.py scripts/local-runtime/sqlite_cutover_delta.py scripts/local-runtime/migrate-provider-postgres.py scripts/local-runtime/dsa-state-retention.py ./scripts/local-runtime/
 COPY scripts/data-runtime-contract.json ./scripts/data-runtime-contract.json
 COPY docker/entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
@@ -112,7 +113,7 @@ RUN mkdir -p /tmp/dsa-data-smoke && \
     touch /tmp/dsa-data-smoke/empty.env && \
     HOME=/tmp/dsa-data-smoke LOG_DIR=/tmp/dsa-data-smoke/logs ENV_FILE=/tmp/dsa-data-smoke/empty.env \
     DATABASE_PATH=/tmp/dsa-data-smoke/data.db \
-    python -c "from server import app; import futu, sys, pathlib; assert app.title == 'DSA 数据服务 API'; assert not any(name in sys.modules for name in ('src.config', 'src.notification', 'src.analyzer', 'src.core.pipeline')); assert all(sys.implementation.cache_tag in path.name for path in pathlib.Path('/app').rglob('*.pyc'))" && \
+    python -c "from server import app; from src.data.provider_postgres import PostgresControlStore; import futu, sys, pathlib; assert app.title == 'DSA 数据服务 API'; assert not any(name in sys.modules for name in ('src.config', 'src.notification', 'src.analyzer', 'src.core.pipeline')); assert all(sys.implementation.cache_tag in path.name for path in pathlib.Path('/app').rglob('*.pyc'))" && \
     rm -rf /tmp/dsa-data-smoke
 
 # 确保数据目录存在并授权给 non-root 用户

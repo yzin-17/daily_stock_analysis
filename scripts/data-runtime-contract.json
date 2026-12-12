@@ -12,7 +12,12 @@
   ],
   "files": [
     "server.py",
-    "scripts/admit_nav_research.py"
+    "scripts/admit_nav_research.py",
+    "scripts/local-runtime/storage-cutover.py",
+    "scripts/local-runtime/freeze-dsa-sqlite.py",
+    "scripts/local-runtime/sqlite_cutover_delta.py",
+    "scripts/local-runtime/migrate-provider-postgres.py",
+    "scripts/local-runtime/dsa-state-retention.py"
   ],
   "directories": [
     "api",
@@ -33,6 +38,7 @@
     "scripts/build_thesis_ledger_longbridge_sdk.py",
     "scripts/verify_longbridge_native_storage.py",
     "src/data/fx_rate_repository.py",
+    "src/data/minute_postgres.sql",
     "src/services/provider_oauth_store.py",
     "src/services/thesis_ledger_control.py",
     "scripts/sdk-source.json"

@@ -11,7 +11,8 @@ from api.thesis_ledger import (
     require_control_token,
 )
 from src.services.provider_oauth_manager import ProviderOAuthManager
-from src.services.provider_oauth_store import OAuthStateError, ProviderOAuthStore
+from src.data.storage_backend import oauth_store
+from src.services.provider_oauth_store import OAuthStateError
 from src.services.thesis_ledger_control import ControlContractError, _encrypt_secret
 
 
@@ -29,7 +30,7 @@ def initialize_provider_oauth(app) -> None:
     if not os.getenv("THESIS_LEDGER_CONTROL_TOKEN", "").strip():
         return
     store = _control_store()
-    repository = ProviderOAuthStore(store.database_path, encrypt=_encrypt_secret)
+    repository = oauth_store(store.database_path, encrypt=_encrypt_secret)
     manager = ProviderOAuthManager(
         repository, callback_host=os.getenv("THESIS_LEDGER_OAUTH_CALLBACK_HOST", "127.0.0.1")
     )

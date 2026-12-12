@@ -21,6 +21,16 @@ class FxRate:
     is_stale: bool
     updated_at: datetime | None
 
+    @classmethod
+    def from_row(cls, row):
+        day = row["rate_date"]
+        return cls(
+            id=row["id"], from_currency=row["from_currency"], to_currency=row["to_currency"],
+            rate_date=date.fromisoformat(day) if isinstance(day, str) else day,
+            rate=float(row["rate"]), source=row["source"], is_stale=bool(row["is_stale"]),
+            updated_at=datetime.fromisoformat(row["updated_at"]) if row["updated_at"] else None,
+        )
+
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS portfolio_fx_rates (
@@ -75,21 +85,14 @@ class FxRateRepository:
                 "AND rate_date<=? ORDER BY rate_date DESC LIMIT 1",
                 (from_currency, to_currency, as_of.isoformat()),
             ).fetchone()
-            if row is None:
-                return None
-            return FxRate(
-                id=row["id"], from_currency=row["from_currency"], to_currency=row["to_currency"],
-                rate_date=date.fromisoformat(row["rate_date"]), rate=float(row["rate"]),
-                source=row["source"], is_stale=bool(row["is_stale"]),
-                updated_at=datetime.fromisoformat(row["updated_at"]) if row["updated_at"] else None,
-            )
+            return FxRate.from_row(row) if row is not None else None
 
     def save_fx_rate(
         self, *, from_currency: str, to_currency: str, rate_date: date, rate: float,
-        source: str = "manual", is_stale: bool = False,
+        source: str = "manual", is_stale: bool = False, fetched_at: datetime | None = None,
     ) -> None:
         values = (from_currency, to_currency, rate_date.isoformat(), rate, source, int(is_stale),
-                  datetime.now().isoformat(sep=" ", timespec="microseconds"))
+                  (fetched_at or datetime.now()).isoformat(sep=" ", timespec="microseconds"))
         with self._lock:
             for attempt in range(self.config.sqlite_write_retry_max + 1):
                 try:

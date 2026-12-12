@@ -5,7 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 const VERSION = 'dsa-data-runtime-v1';
 const ENTRYPOINT = ['python', '-m', 'uvicorn', 'server:app', '--host', '0.0.0.0', '--port', '8000'];
-const FILES = ['server.py', 'scripts/admit_nav_research.py'];
+const FILES = ['server.py', 'scripts/admit_nav_research.py',
+  'scripts/local-runtime/storage-cutover.py',
+  'scripts/local-runtime/freeze-dsa-sqlite.py',
+  'scripts/local-runtime/sqlite_cutover_delta.py',
+  'scripts/local-runtime/migrate-provider-postgres.py',
+  'scripts/local-runtime/dsa-state-retention.py'];
 const DIRECTORIES = ['api', 'data_provider', 'src'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 

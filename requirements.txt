@@ -12,6 +12,7 @@ openpyxl>=3.1.0
 beautifulsoup4>=4.12.0
 python-dateutil>=2.8.2
 croniter==7.0.0
+psycopg[binary]==3.3.9
 
 # 行情与数据 SDK；安装不代表凭据有效、权限或来源已准入。
 efinance>=0.5.5

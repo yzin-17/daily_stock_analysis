@@ -132,5 +132,9 @@ class RuleMonitorRuntime:
 
 
 def create_rule_monitor_runtime(database_path):
+    from src.data.storage_backend import postgres_active
+    if postgres_active(database_path):
+        from src.data.rule_monitor_postgres import PostgresRuleMonitorStore
+        return RuleMonitorRuntime(PostgresRuleMonitorStore())
     path = Path(database_path).resolve().with_name("rule-source-monitor.sqlite")
     return RuleMonitorRuntime(RuleMonitorStore(path))

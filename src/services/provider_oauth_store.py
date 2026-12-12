@@ -128,7 +128,7 @@ class ProviderOAuthStore:
                 "SELECT credential_version FROM thesis_ledger_provider_config WHERE provider_id=?",
                 (PROVIDER,),
             ).fetchone()
-            version = int(config[0]) if config else 0
+            version = int(config["credential_version"]) if config else 0
             now = int(self.clock())
             session_id = str(uuid.uuid4())
             connection.execute(
