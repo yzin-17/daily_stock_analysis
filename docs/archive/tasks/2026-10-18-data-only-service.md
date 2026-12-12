@@ -7,7 +7,7 @@
 
 > 对应规格：[dsa-data-only-service](../../specs/2026-10-18-data-only-service.md)。
 > 状态核对：2026-10-22，DG3 已通过；[实源证据](../../evidence/2026-10-18-data-only-service-news-contract.md#dg3-free-news-20261022)和[最终复核](../../../../thesis-ledger/docs/archive/reviews/2026-10-22-free-news-dg3-final-review.md)记录本次来源范围、正式快更、数据保护与限制。
-> 跨仓总顺序：[ThesisLedger 实施任务](../../../../thesis-ledger/docs/tasks/2026-10-18-research-evidence-evolution.md)。
+> 跨仓总顺序：[ThesisLedger 实施任务](../../../../thesis-ledger/docs/archive/tasks/2026-10-18-research-evidence-evolution.md)。
 
 ## 当前执行摘要
 
@@ -114,7 +114,7 @@ DG2a 的正式镜像、原生 SDK、合同与消费已通过。DG2b 的 43 表/2
   - 使用明确的资源释放顺序，覆盖任一启动阶段失败后仍关闭已成功资源、正常/重复启动停止及进程退出；无原生分析 scheduler。通过后才勾选 D3b，DG1/N3 继续按父依赖。
 
 - [x] **D2f：保全腾讯 ETF 已声明报价单位的标准结果与 HTTP 投影**
-  - 完成：2026-10-19，补精确 Native 来源别名与单位策略，Adapter 修订 v2；468 项报价/Registry 与 16 项缓存上下文回归通过，主仓真实客户端及 MarketQuoteReader 恢复 CNY，未知量额保持。仓库门禁及后续 G1 真实持久化通过，见[跨仓联通证据](../../../../thesis-ledger/docs/evidence/2026-10-19-research-http-dsa-postgres.md#退回生产者的-d2f-修复)。
+  - 完成：2026-10-19，补精确 Native 来源别名与单位策略，Adapter 修订 v2；468 项报价/Registry 与 16 项缓存上下文回归通过，主仓真实客户端及 MarketQuoteReader 恢复 CNY，未知量额保持。仓库门禁及后续 G1 真实持久化通过，见[跨仓联通证据](../../../../thesis-ledger/docs/archive/evidence/2026-10-19-research-http-dsa-postgres.md#退回生产者的-d2f-修复)。
   - 触发：主仓 G1 真实模块联通发现，Native 腾讯 ETF 明确提供 CNY/未知量额单位，但来源缺少单位策略，实际 V3 消费丢失价格币种，研究材料被正确拒绝。该缺口退回本叶，不在 G1 降低材料资格。
   - 依赖：D0；写集为腾讯精确 ETF 来源的单位声明及受控标准结果/HTTP 测试。仅透传已有明确单位，缺失或不匹配仍拒绝；量额保持未知/null，不按代码猜测币种，不改变其他来源或新增支持范围。通过定向回归后恢复主仓 G1。
 
@@ -382,4 +382,4 @@ D5～D8 的完成状态记录本地源码出口；真实数据库行数、历史
 
 实现、实源、Docker、留存/恢复及新闻正向消费尚未验证。既有上游客户端行为的移除由本次确定的纯数据目标覆盖；任何存量数据清理不在范围内。当前不得将上述未勾选任务计为完成。收藏项目扩展只增加文档核查与受影响保全维度，不授权新增全部来源、替换引擎或执行其他领域修复；free-stockdb 不在候选或前置中。
 
-本轮修正依据见[方案复核记录](../../../../thesis-ledger/docs/reviews/2026-10-18-dsa-research-plan-review.md)，文档检查见[总任务的规划预检](../../../../thesis-ledger/docs/tasks/2026-10-18-research-evidence-evolution.md#规划预检与交付边界)；不把文档检查当作数据服务运行证据。
+本轮修正依据见[方案复核记录](../../../../thesis-ledger/docs/reviews/2026-10-18-dsa-research-plan-review.md)，文档检查见[总任务的规划预检](../../../../thesis-ledger/docs/archive/tasks/2026-10-18-research-evidence-evolution.md#规划预检与交付边界)；不把文档检查当作数据服务运行证据。

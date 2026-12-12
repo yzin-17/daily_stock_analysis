@@ -1,6 +1,10 @@
 # 竞技场公开网页搜索实施任务
 
-规格：[公开网页搜索](../specs/2026-11-12-research-public-search.md)。父任务位于主仓 `docs/tasks/2026-11-12-autonomous-model-arena.md`。
+> **2026-12-12 结案归档** · 约定范围已验收
+>
+> 最终核对涵盖有界搜索、权限与开关、超时处理和三市场 Tavily 真实回包。开发环境搜索验收通过，未创建比赛或调用模型。
+
+规格：[公开网页搜索](../../specs/2026-11-12-research-public-search.md)。主仓见[自主交易竞技场归档](../../../../thesis-ledger/docs/archive/tasks/2026-11-12-autonomous-model-arena.md)。
 
 - [x] 搜索请求与响应合同、独立路由绑定。
 - [x] 复用固定凭据及有界来源执行，不隐式启用来源。

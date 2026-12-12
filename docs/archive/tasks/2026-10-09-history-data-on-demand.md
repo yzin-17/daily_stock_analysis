@@ -10,7 +10,7 @@
 
 2026-10-13东财普通现金研究由统一适配层K37b-R收口：既有东财读取模块复用有界传输，新增单基金页面标准化，缺公告日/状态保持null及问题，单位按表头每10份精确换算；注册同一研究协议，旧严格路径保持。104项定向及能力边界通过；6次真实读取、五事件独立对账、3个新快照/Run、实际页面/下载和断网复现见[主仓证据](../../../../thesis-ledger/docs/archive/reviews/2026-10-11-unified-data-capability-runtime-evidence.md#record-k37b-research-v2)，不重做HiThink或未变化外部条件。
 
-2026-10-13普通现金研究修订由[统一适配层 K37f-R](../../../../thesis-ledger/docs/tasks/2026-10-09-unified-data-capability-adapter.md#k37f-r普通-hithink-分红研究执行包)维护。DSA复用原读取器，在新规范化版本保留未知状态及逐行问题、原业务响应、明确研究身份/币种依据和有限具体事件核对；旧D1～D5输入继续兼容。局部182项、严格/读取兼容63项、其余HiThink277项及语法/关键flake8/能力边界已通过；目标实源/消费者结果回查主任务，不建立第二份当前验收表。
+2026-10-13普通现金研究修订由[统一适配层 K37f-R](../../../../thesis-ledger/docs/archive/tasks/2026-10-09-unified-data-capability-adapter-history.md#k37f-r普通-hithink-分红研究执行包)维护。DSA复用原读取器，在新规范化版本保留未知状态及逐行问题、原业务响应、明确研究身份/币种依据和有限具体事件核对；旧D1～D5输入继续兼容。局部182项、严格/读取兼容63项、其余HiThink277项及语法/关键flake8/能力边界已通过；目标实源/消费者结果回查主任务，不建立第二份当前验收表。
 
 - [x] S1：逐日规范化与 SDK 读取。精确写集 `src/services/thesis_ledger_baostock_daily_status.py`、`tests/test_thesis_ledger_baostock_daily_status.py`；旧 normalizer 和日级无 Bar 研究实现只读。验证明确停牌、有价无量、起点已停牌、跨月、缺行、空值、冲突、证券身份和失败。29 项定向测试与 `py_compile` 通过；尚未部署。
 - [x] S2：仅在共享结构化状态合同就绪后接入 manifest、路由与缓存，具体写集由主任务收敛；不改变用户主备顺序。

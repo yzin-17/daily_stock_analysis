@@ -4,7 +4,7 @@
 
 R01 至 R05 已验收。超出资料日期范围时按需检查，完整检查确认无变更才推进覆盖。上交所主包的七份官方正文与附件已核验，开发环境费用接口读回招商银行 `600036.SH` 至 2026 年 11 月 23 日的公共费用覆盖。现行合同见[规格](../../specs/2026-11-12-local-rule-demand-refresh.md)，原部署失败与修复后验收见[验证记录](../../evidence/2026-11-12-local-rule-demand-refresh.md)。
 
-规格：[按需刷新与覆盖推进](../../specs/2026-11-12-local-rule-demand-refresh.md)。主仓总任务仍为 `thesis-ledger/docs/tasks/2026-11-12-autonomous-model-arena.md`，此前第 1 批覆盖不足回执继续保留。
+规格：[按需刷新与覆盖推进](../../specs/2026-11-12-local-rule-demand-refresh.md)。主仓任务归档见 `thesis-ledger/docs/archive/tasks/2026-11-12-autonomous-model-arena.md`，此前第 1 批覆盖不足回执继续保留。
 
 ## 当前执行
 

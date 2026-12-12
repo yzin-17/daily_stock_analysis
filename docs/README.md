@@ -25,6 +25,10 @@
 
 ## 当前任务
 
+2026 年 12 月 12 日核对，本仓没有未结任务。[来源推荐与盘中采样](archive/tasks/2026-11-10-provider-recommendation-and-intraday-probe.md)、[竞技场公开网页搜索](archive/tasks/2026-11-12-research-public-search.md)已归档。自选盘中报价和走势的真实验收由[主仓任务索引](../../thesis-ledger/docs/tasks/README.md)列出的两份任务承接。
+
+## 历史验收与现行合同
+
 港股小名单已完成盘中验证。A 股即时试筛保留完整分母，现有账号和路由下全市场五分钟后台跟踪不开放，见[主仓分钟行情与额度任务](../../thesis-ledger/docs/archive/tasks/2026-12-01-screening-minute-data.md)。
 
 新闻准入工具残留清理已完成，见[归档任务](archive/tasks/2026-11-14-news-admission-cleanup.md)；当前入口与显式选源要求见[本地运行工具](guides/local-runtime-tools.md)。
@@ -35,8 +39,8 @@
 
 复权日线非对称能力核实与适配已完成，见[归档任务](archive/tasks/2026-11-11-adjusted-daily-capability-audit.md)及[上游与窗口证据](evidence/2026-11-11-adjusted-daily-capability-audit.md)。
 
-最近核对：2026-11-11。Yahoo 日线价格缺失排查与修复已完成，见[归档任务](archive/tasks/2026-11-11-yahoo-daily-price-missing.md)及[真实窗口证据](evidence/2026-11-11-yahoo-daily-price-missing.md)。其他执行项见[任务目录](tasks/)。历史数据按需读取的本仓实现与主仓最终验收已对账，记录已[归档](archive/tasks/2026-10-09-history-data-on-demand.md)。纯数据服务和腾讯周期窗口任务亦已完成，见[归档入口](archive/README.md)。
+Yahoo 日线价格缺失排查与修复已完成，见[归档任务](archive/tasks/2026-11-11-yahoo-daily-price-missing.md)及[真实窗口证据](evidence/2026-11-11-yahoo-daily-price-missing.md)。历史数据按需读取的本仓实现与主仓最终验收已对账，记录已[归档](archive/tasks/2026-10-09-history-data-on-demand.md)。纯数据服务和腾讯周期窗口任务亦已完成，见[归档入口](archive/README.md)。
 
 当前合同继续从 [specs/](specs/) 和[架构说明](design/README.md)查阅。`evidence/` 中被跨任务、主仓或 CI 引用的记录保留稳定位置，不作为另一套当前任务状态。
 
-Tushare 真实现金消费、研究价格复核与基金盘中估值的剩余条件仍由[主仓任务](../../thesis-ledger/docs/tasks/README.md)维护；本仓任务状态不表示这些产品门禁通过。
+Tushare 补查已结束，研究价格和基金估值的原验收记录见[主仓归档](../../thesis-ledger/docs/archive/README.md#2026-年-12-月-12-日任务核对)。

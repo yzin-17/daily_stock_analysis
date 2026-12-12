@@ -1,6 +1,6 @@
 # Tushare 账号等级与本地权限记录
 
-行为与验收由主仓[账号权限规格](../../../thesis-ledger/docs/specs/2026-10-09-unified-data-capability-adapter.md#account-access-persistence)和[原实施任务](../../../thesis-ledger/docs/tasks/2026-10-09-unified-data-capability-adapter.md)维护。
+行为与验收见主仓[账号权限规格](../../../thesis-ledger/docs/specs/2026-10-09-unified-data-capability-adapter.md#account-access-persistence)和[实施归档](../../../thesis-ledger/docs/archive/tasks/2026-10-09-unified-data-capability-adapter.md)。分红权限拒绝和六项限频未知保留原结果，补查已停止。
 
 ## 配置与检查范围
 

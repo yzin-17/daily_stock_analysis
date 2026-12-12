@@ -1,6 +1,6 @@
 # 盘中来源只读采样
 
-产品契约及实施任务由[主仓规格](../../../thesis-ledger/docs/specs/2026-11-10-routing-recommendation-and-intraday-probe.md)和[任务](../../../thesis-ledger/docs/tasks/2026-11-10-routing-recommendation-and-intraday-probe.md)管理；来源读取说明见[DSA 专题](../thesis-ledger-intraday-observation.md)。
+产品契约及采样结果见[主仓规格](../../../thesis-ledger/docs/specs/2026-11-10-routing-recommendation-and-intraday-probe.md)和[任务归档](../../../thesis-ledger/docs/archive/tasks/2026-11-10-routing-recommendation-and-intraday-probe.md)。来源读取说明见[DSA 专题](../thesis-ledger-intraday-observation.md)。
 
 ## 入口与时段
 

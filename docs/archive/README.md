@@ -4,6 +4,9 @@
 
 ## 已完成任务
 
+- [竞技场公开网页搜索](tasks/2026-11-12-research-public-search.md)。三市场 Tavily 实际搜索与开关检查通过。
+- [来源推荐与盘中采样](tasks/2026-11-10-provider-recommendation-and-intraday-probe.md)。D1～D6 已交付，原时点偏差与来源覆盖见[精确推荐与盘中采样](../../../thesis-ledger/docs/archive/tasks/2026-11-10-routing-recommendation-and-intraday-probe.md)。
+
 - [美股当前报价执行资料](tasks/2026-11-14-us-live-execution-evidence.md)。DSA 来源验收完成，原比赛于 12 月 12 日结束。
 
 - [常规竞技场按需历史资料](tasks/2026-11-12-arena-history.md)。两证券、22 个证券日通过开发环境读回。

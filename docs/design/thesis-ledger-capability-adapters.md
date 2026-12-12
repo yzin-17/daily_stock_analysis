@@ -1,6 +1,6 @@
 # ThesisLedger 数据能力适配接入
 
-本文说明当前已实施的静态接缝。进度和运行态验收统一见相邻主仓的[原 Task](../../../thesis-ledger/docs/tasks/2026-10-09-unified-data-capability-adapter.md)；设计边界见[原 Spec](../../../thesis-ledger/docs/specs/2026-10-09-unified-data-capability-adapter.md)。本文不维护另一份完成状态表。
+本文说明当前已实施的静态接缝。实施及运行态验收见主仓的[任务归档](../../../thesis-ledger/docs/archive/tasks/2026-10-09-unified-data-capability-adapter.md)；设计边界见[原 Spec](../../../thesis-ledger/docs/specs/2026-10-09-unified-data-capability-adapter.md)。本文不维护另一份完成状态表。
 
 TickFlow免费历史明确显示为`tickflow-free`／“TickFlow 免费历史”，上游`tickflow-free-history`，仅沪深A股1d及none/qfq/hfq三个绑定，排除B股、基金、指数及北交所，不把交易所后缀泛化为CNY币种。复用原SDK查询与日线规范化，固定`https://free-api.tickflow.org`、显式空Key（避免SDK继承环境Key）、max_retries=0；不需要新增环境变量或凭据。公开连接沿既有免凭据来源的启停默认，登记不会自动选择路由或请求上游；实际启停和主备仍由现有控制面维护。原`tickflow`的Key与四绑定、报价保持，免费日K不授予实时/分钟/ETF支持。来源探测通过SourceProbePolicy复用同一日线处理器，保留探测工厂与正常读取隔离；本轮没有额外实源探测请求。窗口不超过3650日、最多10000行，达到计数预算拒绝完整声明；单位缺乏通用可信说明时保持unknown。当前执行与有限样本只由原Task TF-F记录，原快照不改写。
 
@@ -192,8 +192,8 @@ HTTP测试须挂载`api.middlewares.error_handler.add_error_handlers`：生产�
 
 原Control GET `/control/routes/capabilities?contractVersion=3&eventAdmissions=v1`返回显式`event-admission-catalog-v1`，包含原catalog与已有事件准入公开快照；默认查询的V3响应形状保持。目录不透明修订加入精确记录身份，因此同ready但版本/范围/证据/期限变化也改变修订。快照只在当前就绪事件中生成，复用既有当前准入读取及公开snapshot，不含审核人、凭据值或原文、不读SDK、不签发。无法核实记录时不填快照，采集端拒绝缺失；不能用ready猜同一scope或记录。前后快照与真实数据响应须一致，真实权限、覆盖及普通冻结仍另行验收。
 
-2026-10-13原目标已正式同步该视图及采集契约，159516.SZ/2026-03-30～07-10现有准入版本1/原936字节映射保持。原appliedAt误比较最小修正/28项验证及正式同步复用；新增明确一次预算后，原Server事件HTTP200/observed返回两条ratio=2事实，真实版本化信封/实际完成截止及离线消费/0网络通过，CAS恢复117，原主备/配置保持。K37d-live只收口此正向层，coverage=false/普通完整冻结/Runner及父项仍独立受阻；该精确成功不推导完整窗口、其他权益或旧503内因，也不续签/保存凭据、重跑H09或继续相同实读。当前状态与原验收边界以[原Task](../../../thesis-ledger/docs/tasks/2026-10-09-unified-data-capability-adapter.md)及[运行证据](../../../thesis-ledger/docs/archive/reviews/2026-10-11-unified-data-capability-runtime-evidence.md#record-k37d-split-clock-live-consumed)为准，不维护独立进度。
+2026-10-13原目标已正式同步该视图及采集契约，159516.SZ/2026-03-30～07-10现有准入版本1/原936字节映射保持。原appliedAt误比较最小修正/28项验证及正式同步复用；新增明确一次预算后，原Server事件HTTP200/observed返回两条ratio=2事实，真实版本化信封/实际完成截止及离线消费/0网络通过，CAS恢复117，原主备/配置保持。K37d-live只收口此正向层，coverage=false/普通完整冻结/Runner及父项仍独立受阻；该精确成功不推导完整窗口、其他权益或旧503内因，也不续签/保存凭据、重跑H09或继续相同实读。当前状态与原验收边界以[原Task](../../../thesis-ledger/docs/archive/tasks/2026-10-09-unified-data-capability-adapter.md)及[运行证据](../../../thesis-ledger/docs/archive/reviews/2026-10-11-unified-data-capability-runtime-evidence.md#record-k37d-split-clock-live-consumed)为准，不维护独立进度。
 
 当前 H07–H12 分层状态在2026-10-13已核对：事件精确诊断由来源 EventBinding/probe_read 拥有，RQ/HiThink/Tushare/AK的代码、合同、正式目标及拒绝层均完成，缺账号不阻塞这些实现项。目标179个相关DSA模块及Server/Worker编译DSA与市场Schema输入匹配，无需重复同步或重跑未变验证。原路由UI五项真实保存/消费、状态关闭零数据/其他风险仍可消费和原16路线CAS恢复至实时120已通过；H08缓存及H09新冻结/断网重放沿原已过证据。
 
-当前普通HiThink/东财现金及登记资格v2已完成，原状态/覆盖未知和有限具体事件核对继续披露，旧严格入口仅兼容。RQ无账号、Tusharefund_div此前40203拒绝，实现与真实成功分层记录且不重验未变化条件。TickFlow免费日K读取/有限口径核对/真实研究及断网重放已过，最终正式update.sh dsa镜像固化及源哈希/绑定/新旧重放复验完成。当前授权/责任只由[原Task§9.5](../../../thesis-ledger/docs/tasks/2026-10-09-unified-data-capability-adapter.md#95-当前未完成执行包与阻塞)和[TF-F证据](../../../thesis-ledger/docs/archive/reviews/2026-10-11-unified-data-capability-runtime-evidence.md#record-tickflow-free-history)维护，不建设逐窗口审批或另一套完成状态。
+当前普通HiThink/东财现金及登记资格v2已完成，原状态/覆盖未知和有限具体事件核对继续披露，旧严格入口仅兼容。RQ无账号、Tusharefund_div此前40203拒绝，实现与真实成功分层记录且不重验未变化条件。TickFlow免费日K读取/有限口径核对/真实研究及断网重放已过，最终正式update.sh dsa镜像固化及源哈希/绑定/新旧重放复验完成。当前授权/责任只由[原Task§9.5](../../../thesis-ledger/docs/archive/tasks/2026-10-09-unified-data-capability-adapter.md#95-当前未完成执行包与阻塞)和[TF-F证据](../../../thesis-ledger/docs/archive/reviews/2026-10-11-unified-data-capability-runtime-evidence.md#record-tickflow-free-history)维护，不建设逐窗口审批或另一套完成状态。

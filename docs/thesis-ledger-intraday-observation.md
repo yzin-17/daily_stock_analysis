@@ -38,7 +38,7 @@ python -B -m src.services.thesis_ledger_intraday_observation --markets CN HK US 
 
 ## 验收与缓存边界
 
-今天仅用受控响应验证工具；真实盘中结果由[跨仓任务](../../thesis-ledger/docs/tasks/2026-11-10-routing-recommendation-and-intraday-probe.md)接续。中港报告一次，美股完成后汇总。Redis 新缓存、范围和 TTL 由真实证据另行细化，本轮保持现有缓存原样。本专题面向 ThesisLedger 集成，未修改上游英文首页或分析功能文档。
+中港与美股采样报告及原时点偏差见[精确推荐与盘中采样](../../thesis-ledger/docs/archive/tasks/2026-11-10-routing-recommendation-and-intraday-probe.md)。缓存策略另见[基础行情缓存归档](../../thesis-ledger/docs/archive/tasks/2026-11-11-market-base-result-cache.md)。
 
 ## 上交所主板开盘取证
 
