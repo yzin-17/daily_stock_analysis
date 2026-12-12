@@ -34,12 +34,16 @@ class NewsTrace:
             self.errors.extend(response.errors)
 
 
-def build_news_operation(runtime, query, trace, error_type):
+def build_news_operation(runtime, query, trace, error_type, *, target=None):
     effective = runtime.store.effective_policy_v3()
     trace.effective = effective
     key, symbol = news_scope(query)
     targets = select_current_data_targets(effective, capability=query.capability,
                                           instrument_type=key["assetType"], symbol=symbol)
+    if target is not None:
+        targets = [candidate for candidate in targets if candidate[:2] == target]
+        if not targets:
+            raise error_type("NO_ELIGIBLE_PROVIDER", "所选新闻来源不在当前有效路由中")
     if query.capability == "NEWS_FEED" and query.providerId is not None:
         targets = [target for target in targets if target[0] == query.providerId]
         if not targets:

@@ -415,7 +415,7 @@ class TavilySearchProvider(BaseSearchProvider):
     
     特点：
     - 专为 AI/LLM 优化的搜索 API
-    - 免费版每月 1000 次请求
+    - 根据搜索深度消耗额度
     - 返回结构化的搜索结果
     
     文档：https://docs.tavily.com/
@@ -447,15 +447,19 @@ class TavilySearchProvider(BaseSearchProvider):
         try:
             client = TavilyClient(api_key=api_key)
             
-            # 执行搜索（优化：使用advanced深度、限制最近几天）
+            # 公开网页检索采用基础搜索，新闻等既有请求保留原有深度。
+            public_search = topic == "general" and days == 365
             search_kwargs: Dict[str, Any] = {
                 "query": query,
-                "search_depth": "advanced",  # advanced 获取更多结果
+                "search_depth": "basic" if public_search else "advanced",
                 "max_results": max_results,
                 "include_answer": False,
                 "include_raw_content": False,
-                "days": days,  # 搜索最近天数的内容
             }
+            if public_search:
+                search_kwargs["time_range"] = "year"
+            else:
+                search_kwargs["days"] = days
             if topic is not None:
                 search_kwargs["topic"] = topic
 

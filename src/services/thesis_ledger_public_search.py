@@ -52,7 +52,7 @@ def unavailable(request, reason, *, attempts=0, provider=None):
                         observedAt=datetime.now(timezone.utc).isoformat(), reason=reason, items=[], upstreamAttempts=attempts)
 
 
-def read_search(provider_id, request, context, *, executor=execute_news_search):
+def read_search(provider_id, request, context, *, executor=None):
     snapshot = context.snapshot
     if snapshot is None or snapshot.provider_id != provider_id or context.control_epoch is None:
         raise CapabilityContractError("configuration_failure", "网页搜索缺少正式控制上下文")
@@ -60,6 +60,8 @@ def read_search(provider_id, request, context, *, executor=execute_news_search):
         raise CapabilityContractError("not_admitted", "网页搜索凭据与固定快照不一致")
     base = news_settings(provider_id, values=snapshot.values)
     settings = PublicSearchSettings(base.provider_id, base.api_keys, base.base_urls)
+    if executor is None:
+        executor = execute_news_search
     read = executor(settings, request.query, limit=request.limit, days=365, request_budget_ms=request.requestBudgetMs)
     if not read.success or read.errors:
         code = read.errors[0].code if read.errors else "upstream_failure"
@@ -98,7 +100,7 @@ def execute_public_search(runtime, query):
     from src.services.thesis_ledger_capability_sources import CAPABILITY_SOURCES
     from src.services.thesis_ledger_current_data_route import CurrentDataRouteError, select_current_data_targets
     from src.services.thesis_ledger_feature_policy import feature_provider_epoch
-    started = time.monotonic()
+    deadline = time.monotonic() + query.requestBudgetMs / 1000
     attempts, last_provider = 0, None
     key = {"kind": "data", "market": query.market, "assetType": "STOCK", "capability": "WEB_SEARCH"}
     # 只用于既有市场路由分派，不声明证券身份，也不发送给上游检索服务。
@@ -114,7 +116,7 @@ def execute_public_search(runtime, query):
         def operation(provider, adapter, source):
             nonlocal attempts, last_provider
             last_provider = provider
-            if time.monotonic() - started >= 12:
+            if time.monotonic() >= deadline:
                 raise ProviderCallError("timeout", "网页搜索总预算已耗尽")
             target = {"providerId": provider, "upstreamSource": source}
             if runtime.store.effective_policy_v3().get("revision") != effective.get("revision"):
@@ -124,7 +126,7 @@ def execute_public_search(runtime, query):
             if binding is None:
                 raise ProviderCallError("unsupported", "网页搜索来源没有精确绑定")
             try:
-                remaining = int((12 - (time.monotonic() - started)) * 1000)
+                remaining = int((deadline - time.monotonic()) * 1000)
                 if remaining < 1000:
                     raise ProviderCallError("timeout", "网页搜索总预算已耗尽")
                 bounded = query.model_copy(update={"requestBudgetMs": remaining})
@@ -137,7 +139,7 @@ def execute_public_search(runtime, query):
             return result.model_dump()
 
         result = runtime._execute_request_with_boundary(request, "WEB_SEARCH", "STOCK", operation)
-        if time.monotonic() - started >= 12:
+        if time.monotonic() >= deadline:
             return unavailable(query, "timeout", attempts=attempts, provider=last_provider)
         if feature_provider_epoch(runtime.store, [result.provider]) != {result.provider: epochs[result.provider]}:
             return unavailable(query, "not_admitted", attempts=attempts, provider=last_provider)
