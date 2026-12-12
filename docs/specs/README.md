@@ -8,6 +8,8 @@ Spec 按自身适用性独立判断归档：不再作为当前需求合同、且
 
 ## 查阅入口
 
+- [DSA 的 PostgreSQL 存储迁移](2026-12-01-dsa-postgresql-storage.md)。独立数据库、分钟行情与两个现有 SQLite 库的逐表迁移及恢复。
+
 - [按现有来源自动获取报价](2026-11-06-background-quote-source.md)
 
 - [行情读取兼容与来源校验](2026-11-27-upstream-market-reader-followups.md)

@@ -1,6 +1,6 @@
 # 本地收费资料按需刷新验证记录
 
-规格见[按需刷新](../specs/2026-11-12-local-rule-demand-refresh.md)，当前状态只由[任务](../tasks/2026-11-12-local-rule-demand-refresh.md)维护。主仓此前第 1 批 HTTP 422 回执继续保留，本文不替换历史失败，也不重启已经停止的 12 批行情／规则验收。
+规格见[按需刷新](../specs/2026-11-12-local-rule-demand-refresh.md)，完整交付状态见[归档任务](../archive/tasks/2026-11-12-local-rule-demand-refresh.md)维护。主仓此前第 1 批 HTTP 422 回执继续保留，本文不替换历史失败，也不重启已经停止的 12 批行情／规则验收。
 
 ## 实现与受控验证
 

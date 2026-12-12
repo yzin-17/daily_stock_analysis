@@ -4,6 +4,8 @@
 > 状态：D0～D10 本地交付及 DG2a 目标镜像/原生 SDK/受控消费已完成。2026-10-20 的候选内 3,565 项与跨仓消费见[目标证据](../evidence/2026-10-20-dg2a-target-acceptance.md)；DG2b 的逐对象留存及 DG2c 的实际故障/回退均已通过，见[留存](../evidence/2026-10-20-dg2b-retention.md)、[恢复](../evidence/2026-10-20-dg2c-recovery.md)。2026-10-22 DG3 的免费 NVIDIA 官方来源、V3 → Market → Web 与保全通过，DA4 在该单发行方范围有独立实源证据；研究 G3 的模型/发布条件仍开放。
 > [已完成任务](../archive/tasks/2026-10-18-data-only-service.md) · [ThesisLedger 研究增强方案](../../../thesis-ledger/docs/specs/2026-10-18-research-evidence-evolution.md)
 
+原切换的保全基线与回执见下文。后续分钟行情入库和两个 SQLite 库的迁移另见[PostgreSQL 存储迁移规格](2026-12-01-dsa-postgresql-storage.md)。
+
 ## 1. 目标与范围
 
 DSA 收敛为 ThesisLedger 使用的数据服务，负责获取、标准化、校验、缓存和提供新闻、行情及其他已经纳入正式数据合同的事实。AI 推理、研究编排、观点与报告、账户业务和用户通知由 ThesisLedger 负责。

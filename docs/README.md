@@ -14,6 +14,7 @@
 | 股票目录维护 | [Tushare 股票列表指南](guides/TUSHARE_STOCK_LIST_GUIDE.md) |
 | 贡献与许可证归属 | [贡献指南](guides/CONTRIBUTING.md)、[英文版](guides/CONTRIBUTING_EN.md)、[公开来源借鉴说明](guides/2026-11-04-astock-public-source-attribution.md) |
 | 版本变化 | [CHANGELOG](CHANGELOG.md) |
+| DSA 专库与双库切换 | [现行规格](specs/2026-12-01-dsa-postgresql-storage.md) · [最终复核](archive/reviews/2026-12-02-dsa-postgresql-storage.md) · [归档任务](archive/tasks/2026-12-01-dsa-postgresql-storage.md) |
 | 已完成任务与原产品资料 | [归档](archive/README.md) |
 
 ## 文档边界
@@ -24,11 +25,13 @@
 
 ## 当前任务
 
+港股小名单已完成盘中验证。A 股即时试筛保留完整分母，现有账号和路由下全市场五分钟后台跟踪不开放，见[主仓分钟行情与额度任务](../../thesis-ledger/docs/archive/tasks/2026-12-01-screening-minute-data.md)。
+
 新闻准入工具残留清理已完成，见[归档任务](archive/tasks/2026-11-14-news-admission-cleanup.md)；当前入口与显式选源要求见[本地运行工具](guides/local-runtime-tools.md)。
 
 基础行情缓存生产者、前置门禁合同收敛及腾讯日线响应窗口修复已完成，见[归档入口](archive/README.md)。现行控制与来源合同仍由specs维护；该结案不认证其他失败来源已恢复。
 
-本地收费日期范围外按需刷新正在实施，见[任务](tasks/2026-11-12-local-rule-demand-refresh.md)和[验证记录](evidence/2026-11-12-local-rule-demand-refresh.md)。完整检查无变更后的覆盖推进与首次新资料待处理分开验收。
+常规竞技场按需历史资料和本地收费日期范围外按需刷新已验收，见[历史资料归档](archive/tasks/2026-11-12-arena-history.md)与[收费刷新归档](archive/tasks/2026-11-12-local-rule-demand-refresh.md)。
 
 复权日线非对称能力核实与适配已完成，见[归档任务](archive/tasks/2026-11-11-adjusted-daily-capability-audit.md)及[上游与窗口证据](evidence/2026-11-11-adjusted-daily-capability-audit.md)。
 

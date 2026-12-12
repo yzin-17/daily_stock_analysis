@@ -28,6 +28,20 @@ python -B -m src.services.thesis_ledger_intraday_observation --markets CN HK US 
 
 记录计划时间、每次实际起止时间、延迟、绑定修订及最后三根 K 线的 OHLCV。`adapterComplete` 与绑定暴露的原始 `sourceConfirmation` 分开；未暴露原始标识时明确记空，不能据此推断上游没有标识。同根数值变化、新 K 线出现和未变化分别报告，未变化不能证明来源只返回确认数据。
 
+## 富途港股股票五分钟时间标签
+
+富途历史接口的 `time_key` 使用市场时区。2026-11-30 的 `00700.HK` 不复权五分钟窗口共 66 根，早市标签从 09:35 到 12:00，午市从 13:05 到 16:00。结合港交所持续交易时段，富途港股股票的原生五分钟绑定使用 `interval-end`。适配器保留来源标签，在观察时钟达到该标签时判定此柱已收线，实际采集时间保存在 `observedAt`。[富途历史 K 线字段](https://openapi.futunn.com/futu-api-doc/quote/request-history-kline.html) · [港交所证券交易时段](https://www.hkex.com.hk/Services/Trading-hours-and-Severe-Weather-Arrangements/Trading-Hours/Securities-Market?sc_lang=zh-HK)
+
+## 富途美股股票分钟时间标签
+
+纽约 2026-11-30 的苹果股票常规交易时段为 09:30–16:00。富途未复权一分钟窗口共 390 根，标签从 09:31 至 16:00。五分钟窗口共 78 根，标签从 09:35 至 16:00。按每五根一分钟线合成后，全部五分钟线的开、高、低、收、量均与富途原生数据相等，时间标签等于组内最后一根。11 月 27 日为提前收市，42 根五分钟线从 09:35 至 13:00。相应美股股票绑定保留原标签，并按区间终点判定收线。来源的实际可见时刻另存于 `observedAt`。[全市场筛选验收](../../thesis-ledger/docs/evidence/2026-12-01-strategy-editor-screening-g2.md)
+
 ## 验收与缓存边界
 
 今天仅用受控响应验证工具；真实盘中结果由[跨仓任务](../../thesis-ledger/docs/tasks/2026-11-10-routing-recommendation-and-intraday-probe.md)接续。中港报告一次，美股完成后汇总。Redis 新缓存、范围和 TTL 由真实证据另行细化，本轮保持现有缓存原样。本专题面向 ThesisLedger 集成，未修改上游英文首页或分析功能文档。
+
+## 上交所主板开盘取证
+
+`GET /api/v1/thesis-ledger/market/sse-stock-opening-observation` 接受一个主板 A 股代码及北京时间 09:30 的 `openAt`。在当日五分钟取证窗口内，按开盘截点判断完整停牌列表，再从已选且可用的东方财富报价目标核验同一标的的开盘价、来源时钟和精确涨跌停。响应保留有效政策修订和来源摘要，供开盘调仓赛冻结。
+
+当前上交所 A 股竞价公共收费可经本地资料路由读取，适用 2026 年 11 月 27 日至 12 月 31 日。采用新版上交所收费指引及代收公告，原收费资料的独立窗口和历史可见性口径继续适用。

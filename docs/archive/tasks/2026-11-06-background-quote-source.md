@@ -2,7 +2,7 @@
 
 [现行规格](../../specs/2026-11-06-background-quote-source.md)。
 
-2026-11-28 结案。最终核对覆盖 DSA 精确源执行、ThesisLedger 消费、目标策略与闭市门禁，以及富途两笔美股盘中样本。HiThink 盘中时效和富途港股盘中样本按用户确认取消。后续来源资格由 [ThesisLedger 风险监控任务](../../../../thesis-ledger/docs/tasks/2026-11-06-risk-monitoring-schedule.md)跟踪。
+2026-11-28 结案。最终核对覆盖 DSA 精确源执行、ThesisLedger 消费、目标策略与闭市门禁，以及富途两笔美股盘中样本。HiThink 盘中时效和富途港股盘中样本按用户确认取消。后续范围决定与最终证据见[主仓风险监控实施归档](../../../../thesis-ledger/docs/archive/tasks/2026-11-06-risk-monitoring-schedule.md)。
 
 - [x] 状态机：计划按当前来源返回可用性与600秒限制；代次/首来源改变拒绝。
 - [x] 执行面：精确公开腾讯ETF，复用标准持久预算、断路器和凭据控制，不探测/调用受限来源。

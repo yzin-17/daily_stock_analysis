@@ -4,6 +4,14 @@
 
 ## 已完成任务
 
+- [美股当前报价执行资料](tasks/2026-11-14-us-live-execution-evidence.md)。DSA 来源验收完成，原比赛于 12 月 12 日结束。
+
+- [常规竞技场按需历史资料](tasks/2026-11-12-arena-history.md)。两证券、22 个证券日通过开发环境读回。
+
+- [本地收费规则按需刷新](tasks/2026-11-12-local-rule-demand-refresh.md)。R01 至 R05 完成，正式更新后读回上交所公共费用。
+
+- [2026-12-02 DSA PostgreSQL 存储迁移](tasks/2026-12-01-dsa-postgresql-storage.md)。两库 54 张表已对账，开发环境已切换。[最终一致性复核](reviews/2026-12-02-dsa-postgresql-storage.md)
+
 - [2026-11-28 后台报价来源执行](tasks/2026-11-06-background-quote-source.md)。富途和 HiThink 快照已接入并完成本批验收，现行合同见[后台报价规格](../specs/2026-11-06-background-quote-source.md)。
 
 - 2026-11-27 行情来源兼容与 Tushare 错误分类已完成目标验收及远端门禁。TickPlus 调查结案，准入结论为不接入。[行情读取与来源校验任务](tasks/2026-11-27-upstream-market-reader-followups.md) · [Tushare 回包校验任务](tasks/2026-11-27-tushare-endpoint-resilience.md)
