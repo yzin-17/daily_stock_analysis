@@ -11,7 +11,7 @@ _lock = Lock()
 _windows = {}
 
 
-def reserve_snapshot(host, port):
+def reserve_snapshot(host, port, count=1):
     with _lock:
         now = monotonic()
         earliest = now - FUTU_SNAPSHOT_WINDOW_SECONDS
@@ -22,7 +22,7 @@ def reserve_snapshot(host, port):
             if not attempts:
                 del _windows[endpoint]
         attempts = _windows.setdefault((host, port), deque())
-        if len(attempts) >= FUTU_SNAPSHOT_LIMIT:
+        if len(attempts) + count > FUTU_SNAPSHOT_LIMIT:
             return False
-        attempts.append(now)
+        attempts.extend([now] * count)
         return True

@@ -66,6 +66,9 @@ def test_exact_native_minute_bindings_do_not_invent_periods():
         elif key['market'] == 'CN':
             assert revision['adapterRevision'] == 'futu-exact-cn-minute-end-v3'
             assert revision['sourceRevision'] == 'futu-complete-cn-minute-end-sdk-pagination-v3'
+        elif (key['market'], key['assetType'], key['timeframe']) == ('HK', 'STOCK', '5m'):
+            assert revision['adapterRevision'] == 'futu-exact-hk-stock-5m-end-v2'
+            assert revision['sourceRevision'] == 'futu-complete-hk-stock-5m-end-sdk-pagination-v2'
         else:
             assert revision["adapterRevision"] == "futu-exact-minute-v1"
             assert revision["sourceRevision"] == "futu-complete-minute-sdk-pagination-v1"
@@ -95,6 +98,25 @@ def test_configured_routes_factory_worker_and_http_keep_minutes(monkeypatch, sto
     sent = json.loads(calls[0][1]["input"])
     assert sent["operation"] == "minute" and sent["adjustment"] == "none"
     no_admissions(store)
+
+
+def test_hk_stock_five_minute_chart_keeps_session_ends(monkeypatch, store):
+    configure(store)
+    times = ["09:35", "12:00", "13:05", "16:00"]
+    rows = [row(f"2026-05-18 {label}:00") for label in times]
+    value, _ = sdk([(0, pd.DataFrame(rows), None)])
+    value.KLType.K_5M = "K_5M"
+    worker_transport(monkeypatch, value)
+    payload = request()
+    payload["routeKey"]["timeframe"] = "5m"
+    apply(store, payload["routeKey"], {"providerId": "futu", "upstreamSource": "futu"})
+    client, _ = client_for(monkeypatch, store)
+    response = post(client, payload)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["timestampConvention"] == "interval-end"
+    assert [bar["timestamp"] for bar in data["bars"]] == [f"2026-05-18T{t}:00+08:00" for t in times]
+    assert all(bar["completionStatus"] == "complete" for bar in data["bars"])
 
 
 def test_bad_token_and_bad_minute_scope_never_reach_sdk(monkeypatch, store):

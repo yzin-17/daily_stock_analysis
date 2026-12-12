@@ -125,12 +125,43 @@ def test_cn_period_close_is_available_at_1130_without_lunch_shift(period):
     assert closed.attrs["timestampConvention"] == "interval-end"
 
 
-@pytest.mark.parametrize("zone", ["Asia/Hong_Kong", "America/New_York"])
-def test_other_markets_keep_period_start_completion(zone):
+@pytest.mark.parametrize("label", ["09:35", "12:00", "13:05", "16:00"])
+def test_hk_stock_five_minute_label_is_the_session_bar_close(label):
+    from datetime import timedelta
+    at = datetime.fromisoformat(f"2026-11-30T{label}:00+08:00")
+    raw = pd.DataFrame([row(f"2026-11-30 {label}:00")])
+    for observed, complete in [(at - timedelta(seconds=1), False), (at, True)]:
+        frame = normalize_futu_minute(raw, "Asia/Hong_Kong", instrument_type="STOCK",
+                                      timeframe="5m", observed_at=observed)
+        assert frame.attrs["timestampConvention"] == "interval-end"
+        assert frame["complete"].tolist() == [complete]
+        assert frame["timestamp"].tolist() == [at.isoformat()]
+
+
+@pytest.mark.parametrize(("day", "label", "period"), [
+    ("2026-11-30", "09:31", "1m"), ("2026-11-30", "09:35", "5m"),
+    ("2026-11-30", "16:00", "5m"), ("2026-11-27", "13:00", "5m"),
+])
+def test_us_stock_minute_bar_is_complete_at_its_native_label(day, label, period):
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    stamp = f"{day} {label}:00"
+    end = datetime.fromisoformat(stamp).replace(tzinfo=ZoneInfo("America/New_York"))
+    raw = pd.DataFrame([row(stamp, code="US.AAPL")])
+    for at, complete in [(end - timedelta(microseconds=1), False), (end, True)]:
+        frame = normalize_futu_minute(raw, "America/New_York", instrument_type="STOCK",
+                                      timeframe=period, observed_at=at)
+        assert frame.attrs["timestampConvention"] == "interval-end"
+        assert frame.iloc[0]["timestamp"] == end.isoformat()
+        assert frame["complete"].tolist() == [complete]
+
+
+@pytest.mark.parametrize("zone,kind", [("Asia/Hong_Kong", "ETF"), ("America/New_York", "ETF")])
+def test_other_five_minute_routes_keep_period_start_completion(zone, kind):
     from zoneinfo import ZoneInfo
     at = datetime(2026, 5, 18, 9, 35, tzinfo=ZoneInfo(zone))
     frame = normalize_futu_minute(pd.DataFrame([row(), row("2026-05-18 09:31:00")]),
-        zone, timeframe="5m", observed_at=at)
+        zone, instrument_type=kind, timeframe="5m", observed_at=at)
     assert frame.attrs["timestampConvention"] == "interval-start"
     assert frame["complete"].tolist() == [True, False]
 

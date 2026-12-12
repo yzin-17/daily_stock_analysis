@@ -127,6 +127,8 @@ def lot_size(query, context):
 
 
 def minute_revisions(market, asset, period):
+    if (market, asset, period) == ("HK", "STOCK", "5m"):
+        return "futu-exact-hk-stock-5m-end-v2", "futu-complete-hk-stock-5m-end-sdk-pagination-v2"
     if market != "CN":
         return "futu-exact-minute-v1", "futu-complete-minute-sdk-pagination-v1"
     if asset == "STOCK" and period == "1m":

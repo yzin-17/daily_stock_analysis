@@ -24,14 +24,21 @@ def _number(value, *, optional=False):
     return number
 
 
-def normalize_futu_minute(raw, zone, *, observed_at=None, timeframe="1m"):
+def normalize_futu_minute(raw, zone, *, instrument_type=None, observed_at=None, timeframe="1m"):
     observed_at = observed_at or datetime.now(timezone.utc)
     if observed_at.tzinfo is None:
         raise ExactDailyError("invalid_request", "分钟观察时间必须包含时区")
     rows, seen = [], set()
     # A 股原生各分钟周期均按结束时刻标注，午休前最后一根均为 11:30。
     # 一分钟另含 09:30 竞价点；保留原标签，由消费方依据真实日历区分。
-    convention = "interval-end" if zone == "Asia/Shanghai" else "interval-start"
+    # 富途港股股票 5 分钟常规时段标签从 09:35 至 12:00、13:05 至 16:00。
+    # 富途美股股票 1m 和 5m 的最后一根均标在常规收盘（半日市为提前收盘）。
+    end_labeled = (
+        zone == "Asia/Shanghai"
+        or (zone == "Asia/Hong_Kong" and instrument_type == "STOCK" and timeframe == "5m")
+        or (zone == "America/New_York" and instrument_type == "STOCK" and timeframe in {"1m", "5m"})
+    )
+    convention = "interval-end" if end_labeled else "interval-start"
     try:
         for item in raw.to_dict(orient="records"):
             stamp = datetime.strptime(str(item["time_key"]), "%Y-%m-%d %H:%M:%S")
@@ -66,6 +73,7 @@ def normalize_futu_minute(raw, zone, *, observed_at=None, timeframe="1m"):
 
 def read_futu_minute(sdk, host, port, request):
     raw, zone = read_futu_history(sdk, host, port, request, timeframe=request.get("timeframe", "1m"))
-    frame = normalize_futu_minute(raw, zone, timeframe=request.get("timeframe", "1m"))
+    frame = normalize_futu_minute(raw, zone, instrument_type=request["instrumentType"],
+                                  timeframe=request.get("timeframe", "1m"))
     frame.attrs["pagination"] = raw.attrs["pagination"]
     return frame

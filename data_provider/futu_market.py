@@ -137,7 +137,8 @@ class FutuMarketAdapter(FutuLotSizeAdapter):
     def get_exact_daily(self, request):
         import pandas as pd
         value = self._query({"operation": "daily", "symbol": request.symbol, "instrumentType": request.instrument_type,
-                             "start": request.start, "end": request.end, "adjustment": request.adjustment})
+                             "start": request.start, "end": request.end, "adjustment": request.adjustment,
+                             **({"existingHistoryOnly": True} if getattr(request, "parameters", {}).get("existing_history_only") else {})})
         frame = pd.DataFrame(value["rows"])
         frame.attrs.update(value["attrs"])
         return frame
@@ -157,7 +158,48 @@ class FutuMarketAdapter(FutuLotSizeAdapter):
         return self._query({"operation": "minute", "symbol": request.symbol, "instrumentType": request.instrument_type,
                             "start": request.start, "end": request.end, "adjustment": "none", "timeframe": request.timeframe})
 
-    def _query(self, request):
+    def get_hk_close_snapshot(self, symbols, day, asset_type):
+        from .futu_hk_close_snapshot import SNAPSHOT_BATCH_SIZE
+        from .futu_snapshot_budget import reserve_snapshot
+        batches = (len(symbols) + SNAPSHOT_BATCH_SIZE - 1) // SNAPSHOT_BATCH_SIZE
+        if not reserve_snapshot(self.host, self.port, batches):
+            raise FutuMarketError("rate_limited", "富途 OpenD 快照额度不足以读取该类型截面")
+        return self._query({"operation": "hk-close-snapshot", "symbols": symbols, "tradeDate": day.isoformat(),
+                            "instrumentType": asset_type}, timeout=25)
+
+    def get_us_close_snapshot(self, references, asset_type, market_open, market_close):
+        from .futu_hk_close_snapshot import _batches
+        from .futu_snapshot_budget import reserve_snapshot
+        if not reserve_snapshot(self.host, self.port, len(_batches(references))):
+            raise FutuMarketError("rate_limited", "富途 OpenD 快照额度不足以读取美股收盘截面")
+        return self._query({"operation": "us-close-snapshot", "references": references, "instrumentType": asset_type,
+                            "marketOpen": market_open.isoformat(), "marketClose": market_close.isoformat()}, timeout=30)
+
+    def get_us_intraday_snapshot(self, references, market_open, market_close):
+        from .futu_hk_close_snapshot import _batches
+        from .futu_snapshot_budget import reserve_snapshot
+        if not reserve_snapshot(self.host, self.port, sum(len(_batches(pool)) for pool in references.values())):
+            raise FutuMarketError("rate_limited", "富途 OpenD 快照额度不足以读取美股盘中双池")
+        return self._query({"operation": "us-intraday-snapshot", "references": references,
+                            "marketOpen": market_open.isoformat(), "marketClose": market_close.isoformat()}, timeout=30)
+
+    def get_hk_intraday_snapshot(self, symbols, day):
+        from .futu_hk_close_snapshot import SNAPSHOT_BATCH_SIZE
+        from .futu_snapshot_budget import reserve_snapshot
+        batches = sum((len(codes) + SNAPSHOT_BATCH_SIZE - 1) // SNAPSHOT_BATCH_SIZE for codes in symbols.values())
+        if not reserve_snapshot(self.host, self.port, batches):
+            raise FutuMarketError("rate_limited", "富途 OpenD 快照额度不足以读取港股双池")
+        return self._query({"operation": "hk-intraday-snapshot", "symbols": symbols, "tradeDate": day.isoformat()},
+                           timeout=25)
+
+    def get_cn_intraday_turnover(self, day):
+        return self._query({"operation": "cn-stock-turnover", "tradeDate": day.isoformat()}, timeout=25)
+
+    def get_offshore_financials(self, symbol, fiscal_year, fiscal_quarter):
+        return self._query({"operation": "offshore-financials", "symbol": symbol,
+                            "fiscalYear": fiscal_year, "fiscalQuarter": fiscal_quarter}, timeout=18)
+
+    def _query(self, request, *, timeout=4.5):
         if request.get("operation") in {"quote", "trading-state"}:
             from .futu_snapshot_budget import reserve_snapshot
             if not reserve_snapshot(self.host, self.port):
@@ -167,7 +209,7 @@ class FutuMarketAdapter(FutuLotSizeAdapter):
                 [sys.executable, "-m", "data_provider.futu_query_worker"],
                 input=json.dumps({"host": self.host, "port": self.port, **request}),
                 cwd=Path(__file__).resolve().parents[1], capture_output=True, text=True,
-                timeout=4.5, check=False,
+                timeout=timeout, check=False,
             )
             results = [line[len(RESULT_PREFIX):] for line in completed.stdout.splitlines() if line.startswith(RESULT_PREFIX)]
             if completed.returncode != 0 or len(results) != 1:

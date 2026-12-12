@@ -4,6 +4,7 @@ import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from api.thesis_ledger_announcement_runtime import create_announcement_runtime
+from api.thesis_ledger_minute_subscriptions import ScreeningMinuteSubscriptions
 from api.thesis_ledger_oauth import initialize_provider_oauth, shutdown_provider_oauth
 from src.data_config import get_data_config
 from src.services.stock_index_remote_service import settings_from_config
@@ -15,7 +16,7 @@ from src.services.rule_monitor_runtime import create_rule_monitor_runtime
 
 def _clear_data_state(app) -> None:
     for name in ("data_lifecycle_active", "stock_index_runtime", "schedule_stock_index_refresh",
-                 "announcement_runtime", "catalog_worker", "rule_monitor"):
+                 "announcement_runtime", "catalog_worker", "rule_monitor", "screening_minute_subscriptions"):
         if hasattr(app.state, name):
             delattr(app.state, name)
 
@@ -36,6 +37,10 @@ async def data_lifespan(app):
         app.state.data_lifecycle_active = True
         resources.callback(_clear_data_state, app)
         config = get_data_config()
+
+        subscriptions = ScreeningMinuteSubscriptions()
+        app.state.screening_minute_subscriptions = subscriptions
+        resources.push_async_callback(subscriptions.stop)
 
         index = StockIndexRuntime(settings_from_config(config))
         app.state.stock_index_runtime = index

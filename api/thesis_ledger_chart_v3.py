@@ -32,11 +32,23 @@ logger = logging.getLogger(__name__)
 def chart_request(payload: Any, request_id: str) -> dict[str, Any]:
     if not isinstance(payload, dict) or payload.get("purpose") != "interactive-chart":
         _market_data_v3_error("invalid_response", 422, request_id)
-    base = {key: value for key, value in payload.items() if key != "purpose"}
+    base = {key: value for key, value in payload.items() if key not in ("purpose", "screeningAsOf", "screeningHistory", "existingHistoryOnly")}
     parsed = _market_data_v3_request(base, request_id)
     if "routeTarget" not in parsed:
         _market_data_v3_error("invalid_response", 422, parsed["requestId"])
     key = parsed["routeKey"]
+    if "existingHistoryOnly" in payload:
+        if payload["existingHistoryOnly"] is not True or key["timeframe"] != "1d" or parsed["routeTarget"]["providerId"] != "futu":
+            _market_data_v3_error("invalid_request", 422, parsed["requestId"])
+        parsed["existingHistoryOnly"] = True
+    if "screeningAsOf" in payload:
+        from api.thesis_ledger_chart_retained_minute import screening_clock
+        if key["capability"] != "MINUTE_BAR":
+            _market_data_v3_error("invalid_request", 422, parsed["requestId"])
+        parsed["screeningAsOf"] = screening_clock(payload["screeningAsOf"], parsed["requestId"])
+    if "screeningHistory" in payload:
+        from api.thesis_ledger_minute_history import parse_history
+        parsed["screeningHistory"] = parse_history(payload["screeningHistory"], parsed)
     if key["timeframe"] != "1d" and (key["market"] not in {"CN", "HK", "US"}
             or key["assetType"] not in {"STOCK", "ETF"} or key["adjustment"] != "none"):
         _market_data_v3_error("unsupported_price_basis", 422, parsed["requestId"])
@@ -131,6 +143,10 @@ def market_chart_bars(request: Request, payload: Any = Body(...)) -> dict[str, A
         )
         key = parsed["routeKey"]
         runtime = get_thesis_ledger_runtime()
+        if "screeningAsOf" in parsed:
+            from api.thesis_ledger_chart_retained_minute import retained_minute_chart
+            as_of = parsed.pop("screeningAsOf")
+            return retained_minute_chart(runtime, parsed, as_of, parsed.pop("screeningHistory", None))
         verification = VerificationRequest(runtime, key)
         try:
             execution = runtime.execute_market_bars_v3(
@@ -139,7 +155,7 @@ def market_chart_bars(request: Request, payload: Any = Body(...)) -> dict[str, A
                     timeframe=key["timeframe"], start=parsed["start"], end=parsed["end"],
                     instrument_type=key["assetType"], adjustment=key["adjustment"],
                     request_id=parsed["requestId"],
-                    parameters={"interactive_chart": True},
+                    parameters={"interactive_chart": True, **({"existing_history_only": True} if parsed.get("existingHistoryOnly") else {})},
                 ), key, route_target=parsed["routeTarget"],
             )
         except Exception as error:

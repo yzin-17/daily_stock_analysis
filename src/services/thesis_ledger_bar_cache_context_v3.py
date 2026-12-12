@@ -1,6 +1,7 @@
 """精确K线缓存控制事实：不取价格、不构建适配器、不写入政策。"""
 
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 
@@ -129,12 +130,19 @@ def _sample(runtime, request):
             'ready': ready, 'reason': reason}
 
 
-def read_bar_cache_context(runtime, payload):
-    request = BarCacheRequest.model_validate(payload)
+@contextmanager
+def stable_bar_cache_facts(runtime, request):
+    """在使用行情事实的前后检查本次读取的精确来源资格。"""
     before = _sample(runtime, request)
+    yield before
     if before != _sample(runtime, request):
         raise CacheContextError('policy_not_applied')
-    generation = sha256(json.dumps({'request': request.model_dump(exclude={'requestId'}), 'facts': before},
-        sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
-    return {**request.model_dump(), 'generation': generation, 'policyRevision': before['policyRevision'],
-            'ready': before['ready'], 'reason': before['reason']}
+
+
+def read_bar_cache_context(runtime, payload):
+    request = BarCacheRequest.model_validate(payload)
+    with stable_bar_cache_facts(runtime, request) as before:
+        generation = sha256(json.dumps({'request': request.model_dump(exclude={'requestId'}), 'facts': before},
+            sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
+        return {**request.model_dump(), 'generation': generation, 'policyRevision': before['policyRevision'],
+                'ready': before['ready'], 'reason': before['reason']}

@@ -2,6 +2,7 @@
 
 import json
 from contextlib import redirect_stdout
+from datetime import date, datetime
 import sys
 from .futu_lot_size import validate_opend_endpoint
 from .security_lot_size import LotSizeError
@@ -28,6 +29,34 @@ def _read(request):
         result = read_futu_static_info(futu, host, port, request.get("symbol"), request.get("instrumentType"))
     elif request.get("operation") == "trading-state":
         result = read_futu_trading_state(futu, host, port, request.get("symbol"))
+    elif request.get("operation") == "hk-close-snapshot":
+        from .futu_hk_close_snapshot import read_futu_hk_close_snapshot
+        result = read_futu_hk_close_snapshot(futu, host, port, request["symbols"],
+                                             date.fromisoformat(request["tradeDate"]), request["instrumentType"])
+    elif request.get("operation") == "us-close-snapshot":
+        from .futu_us_close_snapshot import read_futu_us_close_snapshot
+        from .nasdaq_close_reference import US_ZONE
+        market_open = datetime.fromisoformat(request["marketOpen"]).astimezone(US_ZONE)
+        market_close = datetime.fromisoformat(request["marketClose"]).astimezone(US_ZONE)
+        result = read_futu_us_close_snapshot(futu, host, port, request["references"], request["instrumentType"],
+                                             market_open, market_close)
+    elif request.get("operation") == "us-intraday-snapshot":
+        from .futu_us_intraday_snapshot import read_futu_us_intraday_snapshot
+        from .nasdaq_close_reference import US_ZONE
+        market_open = datetime.fromisoformat(request["marketOpen"]).astimezone(US_ZONE)
+        market_close = datetime.fromisoformat(request["marketClose"]).astimezone(US_ZONE)
+        result = read_futu_us_intraday_snapshot(futu, host, port, request["references"], market_open, market_close)
+    elif request.get("operation") == "hk-intraday-snapshot":
+        from .futu_hk_close_snapshot import read_futu_hk_intraday_snapshot
+        result = read_futu_hk_intraday_snapshot(futu, host, port, request["symbols"],
+                                                date.fromisoformat(request["tradeDate"]))
+    elif request.get("operation") == "cn-stock-turnover":
+        from .futu_cn_turnover import read_futu_cn_turnover
+        result = read_futu_cn_turnover(futu, host, port, date.fromisoformat(request["tradeDate"]))
+    elif request.get("operation") == "offshore-financials":
+        from .futu_offshore_financials import read_futu_offshore_financials
+        result = read_futu_offshore_financials(futu, host, port, request["symbol"],
+                                               request["fiscalYear"], request["fiscalQuarter"])
     elif request.get("operation") == "daily":
         frame = read_futu_daily(futu, host, port, request)
         attrs = {**frame.attrs, "fieldAvailability": {k: bool(v) for k, v in frame.attrs["fieldAvailability"].items()}}

@@ -15,6 +15,7 @@ from api.thesis_ledger import router_v3
 from api.thesis_ledger_auth import _request_id_context
 from api.thesis_ledger_cache_context_v3 import router as cache_context_router
 from api.thesis_ledger_chart_v3 import router as chart_router
+from api.thesis_ledger_minute_subscriptions import router as minute_subscriptions_router
 from api.thesis_ledger_events_v3 import router as events_router
 from api.thesis_ledger_nav_v3 import router as nav_router
 from api.thesis_ledger_oauth import router as oauth_router
@@ -44,7 +45,7 @@ def create_app(*, lifespan=None) -> FastAPI:
         lifespan = data_lifespan
     app = FastAPI(title="DSA 数据服务 API", version="1.0.0", lifespan=lifespan)
     _add_cors(app)
-    for router in (router_v3, chart_router, events_router, nav_router, cache_context_router, oauth_router, rule_monitor_router, public_search_router, current_trading_router):
+    for router in (router_v3, chart_router, minute_subscriptions_router, events_router, nav_router, cache_context_router, oauth_router, rule_monitor_router, public_search_router, current_trading_router):
         app.include_router(router, prefix="/api/v1")
     add_error_handlers(app)
 
